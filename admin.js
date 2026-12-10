@@ -45,7 +45,7 @@ function userLink(uid,label){return uid?h("button",{class:"lnk",type:"button",on
 /* ---------- routing ---------- */
 function go(r){location.hash="#"+r}
 function parse(){var raw=location.hash.replace(/^#/,""),q="",i=raw.indexOf("?");if(i>-1){q=raw.slice(i+1);raw=raw.slice(0,i)}var p=raw.split("/");return{name:p[0]||"dash",id:p[1]||"",q:q}}
-var TABS=[["dash","대시보드"],["users","사용자"],["reports","신고·건의"],["posts","글 관리"],["popups","팝업"]];
+var TABS=[["dash","대시보드"],["users","사용자"],["reports","신고·건의"],["posts","글 관리"],["popups","팝업"],["marketing","마케팅 수신"]];
 function route(){
   if(!mainEl)return;rt++;var my=rt,r=parse(),alive=function(){return my===rt};
   var cur=r.name==="user"?"users":r.name;
@@ -55,6 +55,7 @@ function route(){
   else if(r.name==="reports")vReports(alive);
   else if(r.name==="posts")vPosts(alive,r.q);
   else if(r.name==="popups")vPopups(alive);
+  else if(r.name==="marketing")vMarketing(alive);
   else if(r.name==="user"&&UUID.test(r.id))vUser(alive,r.id);
   else vDash(alive)}
 function badge(){var b=navEl&&navEl.querySelector('[data-r="reports"] .n');if(!navEl)return;var btn=navEl.querySelector('[data-r="reports"]');if(b)b.remove();if(openReports>0)btn.append(h("span",{class:"n",text:openReports>99?"99+":String(openReports)}))}
@@ -161,6 +162,38 @@ function vUsers(alive){
       var pages=Math.max(1,Math.ceil(total/PAGE));pager.textContent="";
       pager.append(h("button",{class:"btn sm",type:"button",disabled:uState.page<=0,onclick:function(){uState.page--;load()},text:"← 이전"}),h("span",{class:"cnt",text:(uState.page+1)+" / "+pages}),h("button",{class:"btn sm",type:"button",disabled:uState.page>=pages-1,onclick:function(){uState.page++;load()},text:"다음 →"}));
     }).catch(function(e){if(alive()){list.textContent="";list.append(fail(e))}})}
+  load()}
+
+/* ---------- marketing consent ---------- */
+function csvCell(v){v=String(v==null?"":v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'}
+function vMarketing(alive){
+  var list=h("div"),pager=h("div",{class:"pager"}),cnt=h("span",{class:"cnt",text:""}),page=0,PG=25,exp=h("button",{class:"btn",type:"button",text:"CSV로 내보내기"});
+  mainEl.append(h("h1",{text:"마케팅 수신 동의"}),h("p",{class:"muted",text:"가입할 때나 마이페이지에서 마케팅 정보 수신에 동의한 회원만 보여요. 철회한 회원은 목록에서 바로 빠져요."}),
+    h("div",{class:"card",style:"margin-bottom:12px"},h("b",{text:"사용할 때 지켜주세요"}),h("p",{class:"muted",style:"margin:4px 0 0",text:"내보낸 파일은 뉴스레터·소식 발송 용도로만 쓰고, 발송이 끝나면 삭제하세요. 광고성 메일에는 제목에 (광고) 표시, 발신자 정보, 수신 거부 방법을 꼭 넣어 주세요."})),
+    h("div",{class:"toolbar"},exp,cnt),list,pager);
+  function load(){
+    list.textContent="";list.append(skel(4));
+    rpc("admin_marketing_list",{lim:PG,off:page*PG}).then(function(rows){
+      if(!alive())return;rows=rows||[];var total=rows.length?Number(rows[0].total):0;
+      cnt.textContent="수신 동의 "+total+"명";exp.disabled=!total;
+      list.textContent="";
+      if(!rows.length){list.append(h("div",{class:"card empty",text:"아직 수신 동의한 회원이 없어요."}));pager.textContent="";return}
+      list.append(h("div",{class:"list"},rows.map(function(u){
+        return h("div",{class:"row",style:"display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line)"},
+          h("div",{style:"min-width:0"},h("b",{text:u.nick||"(닉네임 없음)"}),h("div",{class:"muted",style:"overflow-wrap:anywhere",text:u.email})),
+          h("div",{class:"muted",style:"font-size:13px;text-align:right"},h("div",{text:"동의 "+(u.opted_at?fmt(u.opted_at):"—")}),h("div",{text:"가입 "+fmt(u.created_at)})))})));
+      var pages=Math.max(1,Math.ceil(total/PG));pager.textContent="";
+      pager.append(h("button",{class:"btn sm",type:"button",disabled:page<=0,onclick:function(){page--;load()},text:"← 이전"}),h("span",{class:"cnt",text:(page+1)+" / "+pages}),h("button",{class:"btn sm",type:"button",disabled:page>=pages-1,onclick:function(){page++;load()},text:"다음 →"}))
+    }).catch(function(e){if(alive()){list.textContent="";list.append(fail(e))}})}
+  exp.onclick=function(){
+    exp.disabled=true;var all=[];
+    (function next(){rpc("admin_marketing_list",{lim:500,off:all.length}).then(function(rows){rows=rows||[];all=all.concat(rows);
+      if(rows.length&&all.length<Number(rows[0].total))return next();
+      var lines=[["이메일","닉네임","동의·변경일","가입일"].map(csvCell).join(",")].concat(all.map(function(u){return [u.email,u.nick,u.opted_at?fmt(u.opted_at):"",fmt(u.created_at)].map(csvCell).join(",")}));
+      var blob=new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"}),a=document.createElement("a"),d=new Date();
+      a.href=URL.createObjectURL(blob);a.download="legalalien-marketing-"+d.getFullYear()+("0"+(d.getMonth()+1)).slice(-2)+("0"+d.getDate()).slice(-2)+".csv";
+      document.body.append(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href)},1500);
+      toast(all.length+"명을 내보냈어요");exp.disabled=false}).catch(function(e){toast(errText(e));exp.disabled=false})})()};
   load()}
 
 /* ---------- one user ---------- */
