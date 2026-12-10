@@ -83,6 +83,9 @@ function vLogin(note){
 function vDenied(){
   screen(h("div",{class:"card"},brandEl(),h("h1",{text:"관리자 권한이 없어요"}),h("p",{class:"muted",style:"margin:0",text:(user&&user.email?showId(user.email)+" 계정은 ":"이 계정은 ")+"관리자로 등록되어 있지 않아요."}),
     h("div",{class:"emailrow"},h("button",{class:"btn",type:"button",onclick:function(){sb.auth.signOut()},text:"로그아웃"}),h("a",{class:"btn",href:SITE_URL,text:"사이트로 이동"}))))}
+function vGateErr(key){
+  screen(h("div",{class:"card"},brandEl(),h("h1",{text:"연결하지 못했어요"}),h("p",{class:"muted",style:"margin:0",text:"네트워크가 불안정하거나 서버에 닿지 못했어요. 잠시 뒤 다시 시도해 주세요."}),
+    h("div",{class:"emailrow"},h("button",{class:"btn pri",type:"button",onclick:function(){root.textContent="";root.append(h("div",{class:"center"},skel(1)));gate(key)},text:"다시 시도"}),h("button",{class:"btn",type:"button",onclick:function(){sb.auth.signOut()},text:"로그아웃"}))))}
 function vNoEmail(){screen(h("div",{class:"card"},brandEl(),h("h1",{text:"인증 이메일이 없어요"}),h("p",{class:"muted",style:"margin:0",text:"이 관리자 계정에 2단계 인증 코드를 받을 이메일이 지정되어 있지 않아요. README의 \"관리자 등록\" 단계에서 mfa_email을 넣어 주세요."}),h("button",{class:"btn",type:"button",onclick:function(){sb.auth.signOut()},text:"로그아웃"})))}
 var freshLogin=false,cdTimer=null;
 function v2FA(key){
@@ -235,7 +238,7 @@ function vUser(alive,uid){
           if(!alive())return;pane.textContent="";var T={};(pr.data||[]).forEach(function(p){T[p.id]=p.title});
           if(!r.data.length){pane.append(h("div",{class:"card empty",text:"작성한 댓글이 없어요."}));return}
           r.data.forEach(function(c){pane.append(commentItem(c,T[c.post_id]))})})});
-      else rpc("admin_reports",{status:"all"}).then(function(rows){if(!alive())return;pane.textContent="";rows=(rows||[]).filter(function(r){return r.user_id===uid});
+      else rpc("admin_reports",{status:"all",target_uid:uid}).catch(function(){return rpc("admin_reports",{status:"all"})}).then(function(rows){if(!alive())return;pane.textContent="";rows=(rows||[]).filter(function(r){return r.user_id===uid});
         if(!rows.length){pane.append(h("div",{class:"card empty",text:"보낸 신고·건의가 없어요."}));return}rows.forEach(function(r){pane.append(reportItem(r,{hideUser:true}))})}).catch(function(e){if(alive()){pane.textContent="";pane.append(fail(e))}})}
     paint();body.append(bar,pane);fill()}
   load()}
@@ -304,7 +307,14 @@ function vPosts(alive,q0){
     if(!rows.length){list.append(h("div",{class:"card empty",text:"글이 없어요."}));return}
     rows.slice(0,100).forEach(function(p){list.append(postItem(p))});
     if(rows.length>100)list.append(h("p",{class:"muted",style:"text-align:center",text:"100개까지만 보여요. 검색어를 넣어 좁혀 보세요."}))}
-  sb.from("posts").select("*").order("created_at",{ascending:false}).limit(300).then(function(r){if(!alive())return;if(r.error){list.textContent="";list.append(fail(r.error));return}all=r.data||[];paint()})}
+  var seq=0,tmr=null;
+  function load(){
+    var ws=inp.value.trim().split(/\s+/).map(function(w){return w.replace(/[,()*%\\"]/g,"")}).filter(Boolean).slice(0,5),n=++seq;
+    var qy=sb.from("posts").select("*");
+    ws.forEach(function(w){qy=qy.or("title.ilike.*"+w+"*,body.ilike.*"+w+"*,nick.ilike.*"+w+"*")});
+    qy.order("created_at",{ascending:false}).limit(ws.length?200:300).then(function(r){if(!alive()||n!==seq)return;if(r.error){list.textContent="";list.append(fail(r.error));return}all=r.data||[];paint()})}
+  inp.oninput=function(){paint();clearTimeout(tmr);tmr=setTimeout(function(){if(alive())load()},350)};
+  load()}
 
 /* ---------- popups ---------- */
 var PTABS=[["main","홈"],["home","커뮤니티"],["help","도움"],["me","마이페이지"]],PLANG={all:"모든 언어",en:"English만",ko:"한국어만"};
@@ -377,7 +387,7 @@ function popEditor(p,onsaved){
       if(isNew)delete body.id;return rpc("admin_popup_save",{p:body})}).then(function(r){
       if(r&&r.old_path)sb.storage.from("popups").remove([r.old_path]);toast(isNew?"팝업을 등록했어요":"저장했어요");done();onsaved()}).catch(function(e){
       if(uploaded)sb.storage.from("popups").remove([uploaded]);save.disabled=false;save.textContent=isNew?"등록":"저장";err.textContent=/size|too large|exceed/i.test((e&&e.message)||"")?"이미지 용량이 너무 커요.":errText(e)})};
-  var pvBtn=h("button",{class:"btn",type:"button",text:"미리보기",onclick:function(){var src=pv.getAttribute("src");if(!src){err.textContent="이미지를 먼저 골라 주세요.";return}popPreview({alt:alt.value,link_url:link.value.trim()},src)}});
+  var pvBtn=h("button",{class:"btn",type:"button",text:"미리보기",onclick:function(){var src=pv.getAttribute("src");if(!src){err.textContent="이미지를 먼저 골라 주세요.";return}var lk=link.value.trim();if(lk&&!/^https?:\/\//i.test(lk)&&!/\s/.test(lk))lk="https://"+lk;popPreview({alt:alt.value,link_url:/^https?:\/\/[^\s]+$/i.test(lk)?lk:""},src)}});
   var mask=h("div",{class:"mask"},h("div",{class:"dlg wide",role:"dialog","aria-modal":"true","aria-label":isNew?"팝업 등록":"팝업 수정"},h("h2",{text:isNew?"팝업 등록":"팝업 수정"}),
     fld("이미지",h("div",{class:"stack",style:"gap:8px"},file,pv,info)),
     fld("링크 (선택)",link,"넣으면 이미지를 누를 때 새 창으로 열려요."),
@@ -433,7 +443,7 @@ function gate(key){
     else if(st.verified)vApp();
     else if(!st.has_email)vNoEmail();
     else v2FA(key)
-  }).catch(function(){if(user&&user.id===key)vDenied()})}
+  }).catch(function(e){if(!user||user.id!==key)return;if(e&&(e.code==="42501"||/not admin/i.test(e.message||"")))vDenied();else vGateErr(key)})}
 if(!sb){vSetup()}else{
   window.addEventListener("hashchange",route);
   sb.auth.onAuthStateChange(function(ev,session){if(ev==="SIGNED_IN"||ev==="SIGNED_OUT")init(session)});
