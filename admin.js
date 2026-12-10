@@ -40,6 +40,10 @@ function copy(text){
   else{var t=h("textarea",{style:"position:fixed;opacity:0"});t.value=text;document.body.append(t);t.select();try{document.execCommand("copy");ok()}catch(e){toast("복사하지 못했어요")}t.remove()}}
 function skel(n){var a=[];for(var i=0;i<(n||3);i++)a.push(h("div",{class:"skel"}));return h("div",{class:"stack"},a)}
 function fail(e){return h("div",{class:"card empty",text:errText(e)})}
+var NICK={};
+function curNicks(rows){var ids=[];rows.forEach(function(p){if(p.user_id&&!NICK[p.user_id]&&ids.indexOf(p.user_id)<0)ids.push(p.user_id)});
+  if(!ids.length)return Promise.resolve();var cs=[];for(var i=0;i<ids.length;i+=100)cs.push(ids.slice(i,i+100));
+  return Promise.all(cs.map(function(c){return sb.from("profiles").select("user_id,nick").in("user_id",c)})).then(function(rs){rs.forEach(function(r){(r.data||[]).forEach(function(x){NICK[x.user_id]=x.nick})})}).catch(function(){})}
 function userLink(uid,label){return uid?h("button",{class:"lnk",type:"button",onclick:function(){go("user/"+uid)},text:label}):h("span",{class:"muted",text:label})}
 
 /* ---------- routing ---------- */
@@ -255,7 +259,7 @@ function postItem(p,o){
   if(p.body.length>140||p.body.indexOf("\n")>-1){more=h("button",{class:"lnk",type:"button","aria-expanded":"false",onclick:function(){var c=body.classList.toggle("clip");more.textContent=c?"펼치기":"접기";more.setAttribute("aria-expanded",String(!c))},text:"펼치기"})}
   card=h("article",{class:"item"},
     h("div",{class:"hd"},h("b",{text:p.title||"(제목 없음)"}),h("span",{class:"badge",text:CAT[p.cat]||CAT.talk})),
-    h("div",{class:"meta"},o.hideAuthor?null:userLink(p.user_id,p.nick||"(알 수 없음)"),h("span",{text:fmt(p.created_at)}),h("span",{text:ago(p.created_at)})),
+    h("div",{class:"meta"},o.hideAuthor?null:userLink(p.user_id,NICK[p.user_id]||p.nick||"(알 수 없음)"),h("span",{text:fmt(p.created_at)}),h("span",{text:ago(p.created_at)})),
     body,more,
     p.photos&&p.photos.length?h("div",{class:"photos"},p.photos.filter(function(x){return /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/.test(x)}).map(function(x){var u=sb.storage.from("post-photos").getPublicUrl(x).data.publicUrl;return h("a",{href:u,target:"_blank",rel:"noopener noreferrer"},h("img",{src:u,alt:"첨부 사진",loading:"lazy"}))})):null,
     h("div",{class:"act"},h("button",{class:"btn sm danger",type:"button",onclick:function(){delPost(p,card)},text:"글 삭제"})));
@@ -302,7 +306,7 @@ function vPosts(alive,q0){
   mainEl.append(h("h1",{text:"글 관리"}),h("div",{class:"toolbar"},inp,cnt),list);list.append(skel(3));
   function paint(){
     var ws=inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    var rows=all.filter(function(p){var hay=((p.title||"")+" "+p.body+" "+(p.nick||"")).toLowerCase();return ws.every(function(w){return hay.indexOf(w)>-1})});
+    var rows=all.filter(function(p){var hay=((p.title||"")+" "+p.body+" "+(p.nick||"")+" "+(NICK[p.user_id]||"")).toLowerCase();return ws.every(function(w){return hay.indexOf(w)>-1})});
     cnt.textContent=(ws.length?"검색 결과 ":"최근 글 ")+rows.length+"개";list.textContent="";
     if(!rows.length){list.append(h("div",{class:"card empty",text:"글이 없어요."}));return}
     rows.slice(0,100).forEach(function(p){list.append(postItem(p))});
@@ -310,9 +314,10 @@ function vPosts(alive,q0){
   var seq=0,tmr=null;
   function load(){
     var ws=inp.value.trim().split(/\s+/).map(function(w){return w.replace(/[,()*%\\"]/g,"")}).filter(Boolean).slice(0,5),n=++seq;
-    var qy=sb.from("posts").select("*");
-    ws.forEach(function(w){qy=qy.or("title.ilike.*"+w+"*,body.ilike.*"+w+"*,nick.ilike.*"+w+"*")});
-    qy.order("created_at",{ascending:false}).limit(ws.length?200:300).then(function(r){if(!alive()||n!==seq)return;if(r.error){list.textContent="";list.append(fail(r.error));return}all=r.data||[];paint()})}
+    Promise.all(ws.map(function(w){return sb.from("profiles").select("user_id").ilike("nick","%"+w+"%").limit(50).then(function(r){return (r.data||[]).map(function(x){return x.user_id})}).catch(function(){return []})})).then(function(idl){
+      var qy=sb.from("posts").select("*");
+      ws.forEach(function(w,i){qy=qy.or("title.ilike.*"+w+"*,body.ilike.*"+w+"*,nick.ilike.*"+w+"*"+(idl[i].length?",user_id.in.("+idl[i].join(",")+")":""))});
+      return qy.order("created_at",{ascending:false}).limit(ws.length?200:300)}).then(function(r){if(!alive()||n!==seq)return;if(r.error){list.textContent="";list.append(fail(r.error));return}all=r.data||[];return curNicks(all).then(function(){if(alive()&&n===seq)paint()})})}
   inp.oninput=function(){paint();clearTimeout(tmr);tmr=setTimeout(function(){if(alive())load()},350)};
   load()}
 
