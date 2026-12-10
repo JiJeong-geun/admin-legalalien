@@ -49,7 +49,7 @@ function userLink(uid,label){return uid?h("button",{class:"lnk",type:"button",on
 /* ---------- routing ---------- */
 function go(r){location.hash="#"+r}
 function parse(){var raw=location.hash.replace(/^#/,""),q="",i=raw.indexOf("?");if(i>-1){q=raw.slice(i+1);raw=raw.slice(0,i)}var p=raw.split("/");return{name:p[0]||"dash",id:p[1]||"",q:q}}
-var TABS=[["dash","대시보드"],["users","사용자"],["reports","신고·건의"],["posts","글 관리"],["popups","팝업"],["marketing","마케팅 수신"]];
+var TABS=[["dash","대시보드"],["users","사용자"],["reports","신고·건의"],["posts","글 관리"],["notices","공지사항"],["popups","팝업"],["marketing","마케팅 수신"]];
 function route(){
   if(!mainEl)return;rt++;var my=rt,r=parse(),alive=function(){return my===rt};
   var cur=r.name==="user"?"users":r.name;
@@ -58,6 +58,7 @@ function route(){
   if(r.name==="users")vUsers(alive);
   else if(r.name==="reports")vReports(alive);
   else if(r.name==="posts")vPosts(alive,r.q);
+  else if(r.name==="notices")vNotices(alive);
   else if(r.name==="popups")vPopups(alive);
   else if(r.name==="marketing")vMarketing(alive);
   else if(r.name==="user"&&UUID.test(r.id))vUser(alive,r.id);
@@ -354,14 +355,14 @@ function prepImage(file){
 function popImgErr(e){var m=e&&e.message;return m==="type"?"JPG, PNG, WebP, GIF 이미지만 올릴 수 있어요.":m==="gif"?"GIF는 3MB 이하만 올릴 수 있어요.":m==="big"?"이미지 용량이 너무 커요. 더 작은 이미지를 써 주세요.":"이미지를 읽지 못했어요. 다른 파일로 시도해 주세요."}
 function popPreview(p,src){
   var prev=document.activeElement;
-  function done(){mask.remove();document.removeEventListener("keydown",esc);prev&&prev.focus&&prev.focus()}
-  function esc(e){if(e.key==="Escape")done()}
+  function done(){mask.remove();document.removeEventListener("keydown",esc,true);prev&&prev.focus&&prev.focus()}
+  function esc(e){if(e.key==="Escape"){e.stopImmediatePropagation();done()}}
   var img=h("img",{src:src,alt:p.alt||"",style:"display:block;width:100%;height:auto;max-height:60vh;object-fit:contain;background:#f4f2fb"+(p.link_url?";cursor:pointer":"")});
   var mask=h("div",{class:"mask",onclick:function(e){if(e.target===mask)done()}},h("div",{class:"dlg",style:"padding:0;overflow:hidden;max-width:380px;gap:0",role:"dialog","aria-modal":"true","aria-label":"팝업 미리보기"},
     h("div",{class:"muted",style:"padding:8px 12px;font-size:12px;background:var(--soft);color:var(--brand)",text:"미리보기 · 방문자에게는 이렇게 보여요"+(p.link_url?" (클릭하면 링크가 새 창으로 열려요)":" (링크 없음: 클릭해도 아무 일도 없어요)")}),
     p.link_url?h("a",{href:p.link_url,target:"_blank",rel:"noopener noreferrer"},img):img,
     h("div",{style:"display:flex;border-top:1px solid var(--line)"},h("button",{type:"button",class:"btn",style:"flex:1;border:0;border-radius:0;min-height:46px",text:"오늘 하루 열지 않기"}),h("button",{type:"button",class:"btn",style:"flex:1;border:0;border-left:1px solid var(--line);border-radius:0;min-height:46px;font-weight:700",onclick:done,text:"닫기"}))));
-  document.addEventListener("keydown",esc);document.body.append(mask)}
+  document.addEventListener("keydown",esc,true);document.body.append(mask)}
 function popEditor(p,onsaved){
   var isNew=!p,cur=p||{title:"",image_path:"",img_w:0,img_h:0,alt:"",link_url:"",tabs:["main"],lang:"all",active:true,starts_at:null,ends_at:null};
   var newImg=null,prev=document.activeElement;
@@ -435,6 +436,97 @@ function vPopups(alive){
           h("button",{class:"btn sm",type:"button",onclick:function(){rpc("admin_popup_save",{p:popPayload(p,{active:!p.active})}).then(function(){toast(p.active?"껐어요":"켰어요");load()}).catch(function(e){toast(errText(e))})},text:p.active?"끄기":"켜기"}),
           (p.views||p.clicks)?h("button",{class:"btn sm",type:"button",onclick:function(){ask({title:"통계를 0으로 되돌릴까요?",msg:"노출·클릭 횟수가 0이 돼요.",ok:"초기화"}).then(function(r){if(r.ok)rpc("admin_popup_reset_stats",{p_id:p.id}).then(load).catch(function(e){toast(errText(e))})})},text:"통계 초기화"}):null,
           h("button",{class:"btn sm danger",type:"button",onclick:function(){ask({title:"이 팝업을 삭제할까요?",msg:"이미지도 함께 지워지고 되돌릴 수 없어요.",ok:"삭제",danger:true}).then(function(r){if(!r.ok)return;rpc("admin_popup_delete",{p_id:p.id}).then(function(path){if(path)sb.storage.from("popups").remove([path]);toast("삭제했어요");load()}).catch(function(e){toast(errText(e))})})},text:"삭제"})))))})}
+  load()}
+
+/* ---------- notices (공지사항) ---------- */
+var NLANG={all:"모든 언어",ko:"한국어만",en:"English만"};
+function noticeUrl(path){return sb.storage.from("notice-images").getPublicUrl(path).data.publicUrl}
+function nStatus(n){var t=Date.now();if(!n.published)return["비공개(임시저장)","gray"];if(new Date(n.publish_at)>t)return["예약됨",""];if(n.ends_at&&new Date(n.ends_at)<=t)return["게시 종료","gray"];return["공개 중","green"]}
+function nPayload(n,o){var x={id:n.id,title:n.title,body:n.body,photos:n.photos||[],pinned:n.pinned,published:n.published,lang:n.lang,publish_at:n.publish_at||"",ends_at:n.ends_at||""};for(var k in o)x[k]=o[k];return x}
+function nLink(text){var f=document.createDocumentFragment(),re=/https?:\/\/[^\s<>"'`]+/gi,i=0,m;text=String(text||"");
+  while((m=re.exec(text))){var u=m[0].replace(/[.,;:!?)\]}>]+$/,""),at=m.index;if(at>i)f.append(text.slice(i,at));
+    if(u.length>=8){f.append(h("a",{href:u,target:"_blank",rel:"noopener noreferrer nofollow ugc",text:u,style:"color:var(--brand);text-decoration:underline"}));i=at+u.length;re.lastIndex=i}else{f.append(m[0]);i=at+m[0].length}}
+  if(i<text.length)f.append(text.slice(i));return f}
+function noticePreview(n,srcs){
+  var prev=document.activeElement;
+  function done(){mask.remove();document.removeEventListener("keydown",esc,true);prev&&prev.focus&&prev.focus()}
+  function esc(e){if(e.key==="Escape"){e.stopImmediatePropagation();done()}}
+  var mask=h("div",{class:"mask",onclick:function(e){if(e.target===mask)done()}},h("div",{class:"dlg wide",role:"dialog","aria-modal":"true","aria-label":"공지 미리보기"},
+    h("div",{class:"muted",style:"padding:8px 12px;font-size:12px;background:var(--soft);color:var(--brand);border-radius:8px",text:"미리보기 · 방문자에게는 이렇게 보여요"}),
+    h("small",{class:"muted",text:(n.pinned?"📌 ":"")+fmt(n.publish_at||new Date().toISOString())}),
+    h("h2",{style:"margin:2px 0 6px",text:n.title||"(제목 없음)"}),
+    n.body?h("div",{style:"white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65"},nLink(n.body)):null,
+    (srcs||[]).map(function(u){return h("img",{src:u,alt:"",style:"display:block;width:100%;height:auto;border-radius:10px;margin-top:8px"})}),
+    h("div",{class:"acts"},h("button",{class:"btn",type:"button",onclick:done,text:"닫기"}))));
+  document.addEventListener("keydown",esc,true);document.body.append(mask)}
+function noticeEditor(n,onsaved){
+  var isNew=!n,cur=n||{title:"",body:"",photos:[],pinned:false,published:true,lang:"all",publish_at:null,ends_at:null};
+  var items=(cur.photos||[]).map(function(p){return{path:p,url:noticeUrl(p)}}),prev=document.activeElement;
+  function done(){items.forEach(function(i){if(i.blob)URL.revokeObjectURL(i.url)});mask.remove();document.removeEventListener("keydown",esc);prev&&prev.focus&&prev.focus()}
+  function esc(e){if(e.key==="Escape")done()}
+  var title=h("input",{class:"in",maxlength:"120",placeholder:"공지 제목","aria-label":"제목",value:cur.title||""});
+  var body=h("textarea",{class:"in",maxlength:"5000",rows:"8",placeholder:"공지 내용 (줄바꿈이 그대로 보여요. http:// 로 시작하는 주소는 자동으로 링크가 돼요)","aria-label":"내용",style:"min-height:150px;resize:vertical"});body.value=cur.body||"";
+  var cnt=h("small",{class:"muted",style:"text-align:right"});function count(){cnt.textContent=body.value.length+" / 5000"}body.addEventListener("input",count);count();
+  var file=h("input",{type:"file",accept:"image/jpeg,image/png,image/webp,image/gif",multiple:true,"aria-label":"이미지 추가"});
+  var thumbs=h("div",{class:"nimgs"}),info=h("small",{class:"muted",text:"사진을 최대 5장까지 올릴 수 있어요. 큰 이미지는 자동으로 줄여서 올려요."});
+  function drawThumbs(){thumbs.textContent="";items.forEach(function(it,i){thumbs.append(h("div",{class:"nimg"},h("img",{src:it.url,alt:""}),
+    h("div",{class:"nbar"},h("button",{type:"button","aria-label":"앞으로",disabled:i===0,onclick:function(){var t=items[i];items[i]=items[i-1];items[i-1]=t;drawThumbs()},text:"◀"}),
+      h("button",{type:"button","aria-label":"뒤로",disabled:i===items.length-1,onclick:function(){var t=items[i];items[i]=items[i+1];items[i+1]=t;drawThumbs()},text:"▶"}),
+      h("button",{type:"button","aria-label":"이미지 삭제",onclick:function(){if(it.blob)URL.revokeObjectURL(it.url);items.splice(i,1);drawThumbs()},text:"✕"}))))});file.disabled=items.length>=5}
+  drawThumbs();
+  file.onchange=function(){var fs=Array.prototype.slice.call(file.files).slice(0,5-items.length);file.value="";if(!fs.length)return;info.textContent="이미지 처리 중…";
+    fs.reduce(function(p,f){return p.then(function(){return prepImage(f).then(function(r){items.push({blob:r.blob,ext:r.ext,type:r.type,url:URL.createObjectURL(r.blob)});drawThumbs()},function(e){info.textContent=popImgErr(e)})})},Promise.resolve()).then(function(){if(/처리 중/.test(info.textContent))info.textContent="사진을 최대 5장까지 올릴 수 있어요. 큰 이미지는 자동으로 줄여서 올려요."})};
+  var lang=h("select",{class:"in","aria-label":"표시 언어"},Object.keys(NLANG).map(function(k){return h("option",{value:k,text:NLANG[k],selected:cur.lang===k})}));
+  var st=h("input",{class:"in",type:"datetime-local","aria-label":"게시 시작",value:localInput(cur.publish_at)}),en=h("input",{class:"in",type:"datetime-local","aria-label":"게시 종료",value:localInput(cur.ends_at)});
+  var pin=h("label",{class:"chk"},h("input",{type:"checkbox",checked:cur.pinned}),h("span",{text:"📌 상단에 고정하기"}));
+  var pub=h("label",{class:"chk"},h("input",{type:"checkbox",checked:cur.published}),h("span",{text:"공개하기 (끄면 비공개 임시저장)"}));
+  var err=h("p",{class:"muted",style:"color:var(--danger);min-height:1em",role:"alert"});
+  var save=h("button",{class:"btn pri",type:"button",text:isNew?"등록":"저장"});
+  function fld(l,x,hint){return h("label",{class:"fld"},h("span",{text:l}),x,hint?h("small",{class:"muted",text:hint}):null)}
+  function readDates(){var a=st.value?new Date(st.value):null,b=en.value?new Date(en.value):null;return{a:a,b:b}}
+  save.onclick=function(){err.textContent="";var t=title.value.trim();if(!t){err.textContent="제목을 입력해 주세요.";title.focus();return}
+    var d=readDates();if(d.a&&d.b&&d.b<=d.a){err.textContent="종료 시간은 시작 시간보다 뒤여야 해요.";return}
+    if(!d.a&&d.b&&d.b<=new Date()){err.textContent="종료 시간이 이미 지났어요.";return}
+    save.disabled=true;save.textContent="저장 중…";var uploaded=[];
+    items.reduce(function(p,it){return p.then(function(paths){if(!it.blob)return paths.concat([it.path]);var path=(crypto.randomUUID?crypto.randomUUID():UUIDv4())+"."+it.ext;
+      return sb.storage.from("notice-images").upload(path,it.blob,{contentType:it.type,cacheControl:"31536000"}).then(function(r){if(r.error)throw r.error;uploaded.push(path);return paths.concat([path])})})},Promise.resolve([])).then(function(paths){
+      var body_=nPayload(cur,{title:t,body:body.value.trim(),photos:paths,pinned:pin.firstChild.checked,published:pub.firstChild.checked,lang:lang.value,publish_at:d.a?d.a.toISOString():"",ends_at:d.b?d.b.toISOString():""});
+      if(isNew)delete body_.id;return rpc("admin_notice_save",{p:body_})}).then(function(r){
+      if(r&&r.removed&&r.removed.length)sb.storage.from("notice-images").remove(r.removed);toast(isNew?"공지를 등록했어요":"저장했어요");done();onsaved()}).catch(function(e){
+      if(uploaded.length)sb.storage.from("notice-images").remove(uploaded);save.disabled=false;save.textContent=isNew?"등록":"저장";err.textContent=/size|too large|exceed/i.test((e&&e.message)||"")?"이미지 용량이 너무 커요.":errText(e)})};
+  var pvBtn=h("button",{class:"btn",type:"button",text:"미리보기",onclick:function(){var d=readDates();noticePreview({title:title.value.trim(),body:body.value.trim(),pinned:pin.firstChild.checked,publish_at:d.a?d.a.toISOString():null},items.map(function(i){return i.url}))}});
+  var mask=h("div",{class:"mask"},h("div",{class:"dlg wide",role:"dialog","aria-modal":"true","aria-label":isNew?"공지 작성":"공지 수정"},h("h2",{text:isNew?"공지 작성":"공지 수정"}),
+    fld("제목",title),fld("내용",h("div",{class:"stack",style:"gap:4px"},body,cnt)),
+    h("div",{class:"fld"},h("span",{text:"이미지"}),h("div",{class:"stack",style:"gap:8px"},file,thumbs,info)),
+    fld("표시 언어",lang,"한국어 화면에만, 또는 English 화면에만 보여 줄 수 있어요."),
+    h("div",{class:"two"},fld("게시 시작 (선택)",st,"미래 시간이면 예약 게시예요. 비우면 지금 바로예요."),fld("게시 종료 (선택)",en,"비우면 계속 보여요.")),
+    h("small",{class:"muted",style:"margin-top:-6px",text:"시간은 지금 쓰는 기기의 시간 기준이에요."}),
+    pin,pub,err,h("div",{class:"acts"},pvBtn,h("button",{class:"btn",type:"button",onclick:done,text:"취소"}),save)));
+  document.addEventListener("keydown",esc);document.body.append(mask);title.focus()}
+function vNotices(alive){
+  var all=[],flt="all",list=h("div",{class:"stack"});
+  var sel=h("select",{class:"in",style:"width:auto","aria-label":"상태 필터",onchange:function(){flt=sel.value;paint()}},[["all","전체"],["live","공개 중"],["sched","예약됨"],["draft","비공개"],["ended","게시 종료"]].map(function(o){return h("option",{value:o[0],text:o[1]})}));
+  mainEl.append(h("h1",{text:"공지사항 관리"}),h("div",{class:"toolbar"},h("button",{class:"btn pri",type:"button",text:"＋ 공지 작성",onclick:function(){noticeEditor(null,load)}}),sel,h("span",{class:"cnt muted",text:"회원 사이트 홈 탭의 인기글 위에 제목만 보기로 나와요. 고정한 공지는 맨 위에 보여요."})),list);list.append(skel(2));
+  function load(){rpc("admin_notices").then(function(rows){if(!alive())return;all=rows||[];paint()}).catch(function(e){if(alive()){list.textContent="";list.append(fail(e))}})}
+  function key(n){var s=nStatus(n)[0];return s==="공개 중"?"live":s==="예약됨"?"sched":s==="게시 종료"?"ended":"draft"}
+  function act(n,o,msg){rpc("admin_notice_save",{p:nPayload(n,o)}).then(function(){toast(msg);load()}).catch(function(e){toast(errText(e))})}
+  function paint(){list.textContent="";var rows=all.filter(function(n){return flt==="all"||key(n)===flt});
+    if(!all.length){list.append(h("div",{class:"card empty",text:"등록한 공지가 없어요. 위의 “공지 작성”으로 만들어 보세요."}));return}
+    if(!rows.length){list.append(h("div",{class:"card empty",text:"이 조건에 맞는 공지가 없어요."}));return}
+    rows.forEach(function(n){var s=nStatus(n),ph=(n.photos||[]).length;
+      var th=ph?h("img",{class:"pthumb",src:noticeUrl(n.photos[0]),alt:"",loading:"lazy"}):h("div",{class:"pthumb ntph","aria-hidden":"true",text:"📢"});
+      list.append(h("div",{class:"item pop nt"},th,h("div",{class:"pbody"},
+        h("div",{class:"hd"},h("b",{text:(n.pinned?"📌 ":"")+n.title}),h("span",{class:"badge "+s[1],text:s[0]})),
+        h("div",{class:"meta"},h("span",{text:NLANG[n.lang]||n.lang}),h("span",{text:"이미지 "+ph+"장"}),h("span",{text:"조회 "+n.views+"회"})),
+        h("div",{class:"meta"},h("span",{text:"게시: "+fmt(n.publish_at)}),h("span",{text:"종료: "+(n.ends_at?fmt(n.ends_at):"계속")})),
+        n.body?h("div",{class:"meta"},h("span",{style:"overflow-wrap:anywhere",text:n.body.replace(/\s+/g," ").slice(0,80)+(n.body.length>80?"…":"")})):null,
+        h("div",{class:"act"},
+          h("button",{class:"btn sm",type:"button",onclick:function(){noticeEditor(n,load)},text:"수정"}),
+          h("button",{class:"btn sm",type:"button",onclick:function(){noticePreview(n,(n.photos||[]).map(noticeUrl))},text:"미리보기"}),
+          h("button",{class:"btn sm",type:"button",onclick:function(){act(n,{pinned:!n.pinned},n.pinned?"고정을 풀었어요":"상단에 고정했어요")},text:n.pinned?"고정 해제":"고정"}),
+          h("button",{class:"btn sm",type:"button",onclick:function(){act(n,{published:!n.published},n.published?"비공개로 바꿨어요":"공개했어요")},text:n.published?"비공개로":"공개하기"}),
+          n.views?h("button",{class:"btn sm",type:"button",onclick:function(){ask({title:"조회수를 0으로 되돌릴까요?",msg:"이 공지의 조회 횟수가 0이 돼요.",ok:"초기화"}).then(function(r){if(r.ok)rpc("admin_notice_reset_views",{p_id:n.id}).then(load).catch(function(e){toast(errText(e))})})},text:"조회수 초기화"}):null,
+          h("button",{class:"btn sm danger",type:"button",onclick:function(){ask({title:"이 공지를 삭제할까요?",msg:"이미지도 함께 지워지고 되돌릴 수 없어요.",ok:"삭제",danger:true}).then(function(r){if(!r.ok)return;rpc("admin_notice_delete",{p_id:n.id}).then(function(paths){if(paths&&paths.length)sb.storage.from("notice-images").remove(paths);toast("삭제했어요");load()}).catch(function(e){toast(errText(e))})})},text:"삭제"})))))})}
   load()}
 
 /* ---------- auto logout after being idle ---------- */
