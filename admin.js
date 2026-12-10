@@ -45,7 +45,7 @@ function userLink(uid,label){return uid?h("button",{class:"lnk",type:"button",on
 /* ---------- routing ---------- */
 function go(r){location.hash="#"+r}
 function parse(){var raw=location.hash.replace(/^#/,""),q="",i=raw.indexOf("?");if(i>-1){q=raw.slice(i+1);raw=raw.slice(0,i)}var p=raw.split("/");return{name:p[0]||"dash",id:p[1]||"",q:q}}
-var TABS=[["dash","대시보드"],["users","사용자"],["reports","신고·건의"],["posts","글 관리"]];
+var TABS=[["dash","대시보드"],["users","사용자"],["reports","신고·건의"],["posts","글 관리"],["popups","팝업"]];
 function route(){
   if(!mainEl)return;rt++;var my=rt,r=parse(),alive=function(){return my===rt};
   var cur=r.name==="user"?"users":r.name;
@@ -54,6 +54,7 @@ function route(){
   if(r.name==="users")vUsers(alive);
   else if(r.name==="reports")vReports(alive);
   else if(r.name==="posts")vPosts(alive,r.q);
+  else if(r.name==="popups")vPopups(alive);
   else if(r.name==="user"&&UUID.test(r.id))vUser(alive,r.id);
   else vDash(alive)}
 function badge(){var b=navEl&&navEl.querySelector('[data-r="reports"] .n');if(!navEl)return;var btn=navEl.querySelector('[data-r="reports"]');if(b)b.remove();if(openReports>0)btn.append(h("span",{class:"n",text:openReports>99?"99+":String(openReports)}))}
@@ -271,6 +272,115 @@ function vPosts(alive,q0){
     rows.slice(0,100).forEach(function(p){list.append(postItem(p))});
     if(rows.length>100)list.append(h("p",{class:"muted",style:"text-align:center",text:"100개까지만 보여요. 검색어를 넣어 좁혀 보세요."}))}
   sb.from("posts").select("*").order("created_at",{ascending:false}).limit(300).then(function(r){if(!alive())return;if(r.error){list.textContent="";list.append(fail(r.error));return}all=r.data||[];paint()})}
+
+/* ---------- popups ---------- */
+var PTABS=[["main","홈"],["home","커뮤니티"],["help","도움"],["me","마이페이지"]],PLANG={all:"모든 언어",en:"English만",ko:"한국어만"};
+function popUrl(path){return sb.storage.from("popups").getPublicUrl(path).data.publicUrl}
+function localInput(iso){if(!iso)return "";var d=new Date(iso);return d.getFullYear()+"-"+two(d.getMonth()+1)+"-"+two(d.getDate())+"T"+two(d.getHours())+":"+two(d.getMinutes())}
+function popStatus(p){var n=Date.now();if(!p.active)return["꺼짐","gray"];if(!(p.tabs||[]).length)return["탭 미선택","red"];if(p.starts_at&&new Date(p.starts_at)>n)return["예약됨",""];if(p.ends_at&&new Date(p.ends_at)<=n)return["기간 종료","gray"];return["노출 중","green"]}
+function popPayload(p,o){var x={id:p.id,title:p.title,image_path:p.image_path,img_w:p.img_w,img_h:p.img_h,alt:p.alt,link_url:p.link_url||"",tabs:p.tabs,lang:p.lang,active:p.active,starts_at:p.starts_at||"",ends_at:p.ends_at||""};for(var k in o)x[k]=o[k];return x}
+// Shrinks the picture in the browser (longest side 1200px) so pages load fast. GIFs are kept as they are.
+function prepImage(file){
+  return new Promise(function(res,rej){
+    if(!/^image\/(jpeg|png|webp|gif)$/.test(file.type))return rej(new Error("type"));
+    var url=URL.createObjectURL(file),img=new Image();
+    img.onerror=function(){URL.revokeObjectURL(url);rej(new Error("load"))};
+    img.onload=function(){
+      URL.revokeObjectURL(url);var w=img.naturalWidth,hh=img.naturalHeight;if(!w||!hh)return rej(new Error("load"));
+      if(file.type==="image/gif"){if(file.size>3145728)return rej(new Error("gif"));return res({blob:file,type:"image/gif",ext:"gif",w:w,h:hh})}
+      var sc=Math.min(1,1200/Math.max(w,hh)),cw=Math.round(w*sc),ch=Math.round(hh*sc),c=document.createElement("canvas");c.width=cw;c.height=ch;
+      var g=c.getContext("2d");g.drawImage(img,0,0,cw,ch);
+      c.toBlob(function(b){
+        if(b&&b.type==="image/webp")return fin(b,"webp");
+        var c2=document.createElement("canvas");c2.width=cw;c2.height=ch;var g2=c2.getContext("2d");g2.fillStyle="#fff";g2.fillRect(0,0,cw,ch);g2.drawImage(img,0,0,cw,ch);
+        c2.toBlob(function(b2){b2?fin(b2,"jpg"):rej(new Error("enc"))},"image/jpeg",.88)},"image/webp",.9);
+      function fin(b,ext){if(b.size>3145728)return rej(new Error("big"));res({blob:b,type:b.type,ext:ext,w:cw,h:ch})}};
+    img.src=url})}
+function popImgErr(e){var m=e&&e.message;return m==="type"?"JPG, PNG, WebP, GIF 이미지만 올릴 수 있어요.":m==="gif"?"GIF는 3MB 이하만 올릴 수 있어요.":m==="big"?"이미지 용량이 너무 커요. 더 작은 이미지를 써 주세요.":"이미지를 읽지 못했어요. 다른 파일로 시도해 주세요."}
+function popPreview(p,src){
+  var prev=document.activeElement;
+  function done(){mask.remove();document.removeEventListener("keydown",esc);prev&&prev.focus&&prev.focus()}
+  function esc(e){if(e.key==="Escape")done()}
+  var img=h("img",{src:src,alt:p.alt||"",style:"display:block;width:100%;height:auto;max-height:60vh;object-fit:contain;background:#f4f2fb"+(p.link_url?";cursor:pointer":"")});
+  var mask=h("div",{class:"mask",onclick:function(e){if(e.target===mask)done()}},h("div",{class:"dlg",style:"padding:0;overflow:hidden;max-width:380px;gap:0",role:"dialog","aria-modal":"true","aria-label":"팝업 미리보기"},
+    h("div",{class:"muted",style:"padding:8px 12px;font-size:12px;background:var(--soft);color:var(--brand)",text:"미리보기 · 방문자에게는 이렇게 보여요"+(p.link_url?" (클릭하면 링크가 새 창으로 열려요)":" (링크 없음: 클릭해도 아무 일도 없어요)")}),
+    p.link_url?h("a",{href:p.link_url,target:"_blank",rel:"noopener noreferrer"},img):img,
+    h("div",{style:"display:flex;border-top:1px solid var(--line)"},h("button",{type:"button",class:"btn",style:"flex:1;border:0;border-radius:0;min-height:46px",text:"오늘 하루 열지 않기"}),h("button",{type:"button",class:"btn",style:"flex:1;border:0;border-left:1px solid var(--line);border-radius:0;min-height:46px;font-weight:700",onclick:done,text:"닫기"}))));
+  document.addEventListener("keydown",esc);document.body.append(mask)}
+function popEditor(p,onsaved){
+  var isNew=!p,cur=p||{title:"",image_path:"",img_w:0,img_h:0,alt:"",link_url:"",tabs:["main"],lang:"all",active:true,starts_at:null,ends_at:null};
+  var newImg=null,prev=document.activeElement;
+  function done(){mask.remove();document.removeEventListener("keydown",esc);prev&&prev.focus&&prev.focus()}
+  function esc(e){if(e.key==="Escape")done()}
+  var file=h("input",{type:"file",accept:"image/jpeg,image/png,image/webp,image/gif","aria-label":"팝업 이미지"});
+  var pv=h("img",{alt:"",style:"display:"+(cur.image_path?"block":"none")+";max-width:100%;max-height:220px;border-radius:10px;border:1px solid var(--line);align-self:flex-start"});
+  if(cur.image_path)pv.src=popUrl(cur.image_path);
+  var info=h("small",{class:"muted",text:isNew?"권장: 세로로 긴 4:5 비율(예: 800×1000). 큰 이미지는 자동으로 줄여서 올려요.":"이미지를 바꾸려면 새 파일을 고르세요. 안 고르면 그대로 둬요."});
+  file.onchange=function(){var f=file.files[0];if(!f)return;info.textContent="이미지 처리 중…";prepImage(f).then(function(r){newImg=r;pv.src=URL.createObjectURL(r.blob);pv.style.display="block";info.textContent=r.w+"×"+r.h+" · "+Math.round(r.blob.size/1024)+"KB로 최적화했어요."}).catch(function(e){newImg=null;file.value="";info.textContent=popImgErr(e)})};
+  var title=h("input",{class:"in",maxlength:"80",placeholder:"예: 12월 이벤트 (관리용 메모, 방문자에게는 안 보여요)","aria-label":"관리용 제목",value:cur.title||""});
+  var alt=h("input",{class:"in",maxlength:"200",placeholder:"이미지 설명 (스크린리더용, 선택)","aria-label":"이미지 설명",value:cur.alt||""});
+  var link=h("input",{class:"in",type:"url",maxlength:"500",placeholder:"https://example.com (비워 두면 클릭해도 아무 일도 없어요)","aria-label":"링크 주소",value:cur.link_url||""});
+  var tabBoxes=PTABS.map(function(t){return h("label",{class:"chk"},h("input",{type:"checkbox",value:t[0],checked:(cur.tabs||[]).indexOf(t[0])>-1}),h("span",{text:t[1]}))});
+  var lang=h("select",{class:"in","aria-label":"표시 언어"},Object.keys(PLANG).map(function(k){return h("option",{value:k,text:PLANG[k],selected:cur.lang===k})}));
+  var st=h("input",{class:"in",type:"datetime-local","aria-label":"노출 시작",value:localInput(cur.starts_at)}),en=h("input",{class:"in",type:"datetime-local","aria-label":"노출 종료",value:localInput(cur.ends_at)});
+  var act=h("label",{class:"chk"},h("input",{type:"checkbox",checked:cur.active}),h("span",{text:"바로 노출하기"}));
+  var err=h("p",{class:"muted",style:"color:var(--danger);min-height:1em",role:"alert"});
+  var save=h("button",{class:"btn pri",type:"button",text:isNew?"등록":"저장"});
+  function fld(l,n,hint){return h("label",{class:"fld"},h("span",{text:l}),n,hint?h("small",{class:"muted",text:hint}):null)}
+  save.onclick=function(){
+    err.textContent="";
+    var tabs=tabBoxes.filter(function(b){return b.firstChild.checked}).map(function(b){return b.firstChild.value});
+    var lk=link.value.trim();if(lk&&!/^https?:\/\//i.test(lk)&&!/\s/.test(lk))lk="https://"+lk;
+    if(isNew&&!newImg){err.textContent="이미지를 골라 주세요.";return}
+    if(lk&&!/^https?:\/\/[^\s]+$/i.test(lk)){err.textContent="링크는 http:// 또는 https://로 시작하는 주소여야 해요.";return}
+    if(!tabs.length){err.textContent="보여 줄 탭을 하나 이상 골라 주세요.";return}
+    var a=st.value?new Date(st.value):null,b=en.value?new Date(en.value):null;
+    if(a&&b&&b<=a){err.textContent="종료 시간은 시작 시간보다 뒤여야 해요.";return}
+    save.disabled=true;save.textContent="저장 중…";
+    var up=newImg?(function(){var path=(crypto.randomUUID?crypto.randomUUID():UUIDv4())+"."+newImg.ext;return sb.storage.from("popups").upload(path,newImg.blob,{contentType:newImg.type,cacheControl:"31536000"}).then(function(r){if(r.error)throw r.error;return path})})():Promise.resolve(cur.image_path);
+    var uploaded=null;
+    up.then(function(path){if(newImg)uploaded=path;
+      var body=popPayload(cur,{title:title.value.trim(),alt:alt.value.trim(),link_url:lk,tabs:tabs,lang:lang.value,active:act.firstChild.checked,starts_at:a?a.toISOString():"",ends_at:b?b.toISOString():"",image_path:path,img_w:newImg?newImg.w:cur.img_w,img_h:newImg?newImg.h:cur.img_h});
+      if(isNew)delete body.id;return rpc("admin_popup_save",{p:body})}).then(function(r){
+      if(r&&r.old_path)sb.storage.from("popups").remove([r.old_path]);toast(isNew?"팝업을 등록했어요":"저장했어요");done();onsaved()}).catch(function(e){
+      if(uploaded)sb.storage.from("popups").remove([uploaded]);save.disabled=false;save.textContent=isNew?"등록":"저장";err.textContent=/size|too large|exceed/i.test((e&&e.message)||"")?"이미지 용량이 너무 커요.":errText(e)})};
+  var pvBtn=h("button",{class:"btn",type:"button",text:"미리보기",onclick:function(){var src=pv.getAttribute("src");if(!src){err.textContent="이미지를 먼저 골라 주세요.";return}popPreview({alt:alt.value,link_url:link.value.trim()},src)}});
+  var mask=h("div",{class:"mask"},h("div",{class:"dlg wide",role:"dialog","aria-modal":"true","aria-label":isNew?"팝업 등록":"팝업 수정"},h("h2",{text:isNew?"팝업 등록":"팝업 수정"}),
+    fld("이미지",h("div",{class:"stack",style:"gap:8px"},file,pv,info)),
+    fld("링크 (선택)",link,"넣으면 이미지를 누를 때 새 창으로 열려요."),
+    h("div",{class:"fld"},h("span",{text:"보여 줄 탭 (여러 개 선택 가능)"}),h("div",{class:"chks"},tabBoxes)),
+    fld("표시 언어",lang,"English 화면에서만, 또는 한국어 화면에서만 보여 줄 수 있어요."),
+    h("div",{class:"two"},fld("노출 시작 (선택)",st),fld("노출 종료 (선택)",en)),
+    h("small",{class:"muted",style:"margin-top:-6px",text:"기간을 비우면 계속 노출돼요. 시간은 지금 쓰는 기기의 시간 기준이에요."}),
+    fld("관리용 제목",title),fld("이미지 설명",alt),act,err,
+    h("div",{class:"acts"},pvBtn,h("button",{class:"btn",type:"button",onclick:done,text:"취소"}),save)));
+  document.addEventListener("keydown",esc);document.body.append(mask);file.focus()}
+function UUIDv4(){return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,function(c){var r=Math.random()*16|0;return(c==="x"?r:(r&3|8)).toString(16)})}
+function vPopups(alive){
+  var all=[],list=h("div",{class:"stack"});
+  mainEl.append(h("h1",{text:"팝업 관리"}),h("div",{class:"toolbar"},h("button",{class:"btn pri",type:"button",text:"＋ 팝업 추가",onclick:function(){popEditor(null,load)}}),h("span",{class:"cnt muted",text:"같은 탭에 여러 개를 켜 두면 방문자가 좌우로 넘겨 볼 수 있어요. 순서는 ▲▼로 바꿔요."})),list);list.append(skel(2));
+  function load(){rpc("admin_popups").then(function(rows){if(!alive())return;all=rows||[];paint()}).catch(function(e){if(alive()){list.textContent="";list.append(fail(e))}})}
+  function move(i,d){var j=i+d;if(j<0||j>=all.length)return;var a=all.slice();var t=a[i];a[i]=a[j];a[j]=t;rpc("admin_popup_order",{ids:a.map(function(x){return x.id})}).then(load).catch(function(e){toast(errText(e))})}
+  function paint(){
+    list.textContent="";if(!all.length){list.append(h("div",{class:"card empty",text:"등록한 팝업이 없어요. 위의 “팝업 추가”로 만들어 보세요."}));return}
+    all.forEach(function(p,i){
+      var s=popStatus(p),ctr=p.views?Math.round(p.clicks/p.views*1000)/10+"%":"—";
+      var th=h("img",{class:"pthumb",src:popUrl(p.image_path),alt:p.alt||"",loading:"lazy"});
+      list.append(h("div",{class:"item pop"},th,h("div",{class:"pbody"},
+        h("div",{class:"hd"},h("b",{text:p.title||"(제목 없음)"}),h("span",{class:"badge "+s[1],text:s[0]})),
+        h("div",{class:"meta"},h("span",{text:"탭: "+((p.tabs||[]).map(function(t){var f=PTABS.filter(function(x){return x[0]===t})[0];return f?f[1]:t}).join(", ")||"없음")}),h("span",{text:PLANG[p.lang]||p.lang})),
+        h("div",{class:"meta"},h("span",{text:"기간: "+(p.starts_at||p.ends_at?fmt(p.starts_at)+" ~ "+(p.ends_at?fmt(p.ends_at):"계속"):"항상")}),h("span",{text:p.link_url?"링크 있음":"링크 없음"})),
+        p.link_url?h("div",{class:"meta"},h("span",{style:"word-break:break-all",text:p.link_url})):null,
+        h("div",{class:"meta"},h("span",{text:"노출 "+p.views+"회"}),h("span",{text:"클릭 "+p.clicks+"회"}),h("span",{text:"클릭률 "+ctr})),
+        h("div",{class:"act"},
+          h("button",{class:"btn sm",type:"button","aria-label":"위로",disabled:i===0,onclick:function(){move(i,-1)},text:"▲"}),
+          h("button",{class:"btn sm",type:"button","aria-label":"아래로",disabled:i===all.length-1,onclick:function(){move(i,1)},text:"▼"}),
+          h("button",{class:"btn sm",type:"button",onclick:function(){popEditor(p,load)},text:"수정"}),
+          h("button",{class:"btn sm",type:"button",onclick:function(){popPreview(p,popUrl(p.image_path))},text:"미리보기"}),
+          h("button",{class:"btn sm",type:"button",onclick:function(){rpc("admin_popup_save",{p:popPayload(p,{active:!p.active})}).then(function(){toast(p.active?"껐어요":"켰어요");load()}).catch(function(e){toast(errText(e))})},text:p.active?"끄기":"켜기"}),
+          (p.views||p.clicks)?h("button",{class:"btn sm",type:"button",onclick:function(){ask({title:"통계를 0으로 되돌릴까요?",msg:"노출·클릭 횟수가 0이 돼요.",ok:"초기화"}).then(function(r){if(r.ok)rpc("admin_popup_reset_stats",{p_id:p.id}).then(load).catch(function(e){toast(errText(e))})})},text:"통계 초기화"}):null,
+          h("button",{class:"btn sm danger",type:"button",onclick:function(){ask({title:"이 팝업을 삭제할까요?",msg:"이미지도 함께 지워지고 되돌릴 수 없어요.",ok:"삭제",danger:true}).then(function(r){if(!r.ok)return;rpc("admin_popup_delete",{p_id:p.id}).then(function(path){if(path)sb.storage.from("popups").remove([path]);toast("삭제했어요");load()}).catch(function(e){toast(errText(e))})})},text:"삭제"})))))})}
+  load()}
 
 /* ---------- auto logout after being idle ---------- */
 var idleT=null;
