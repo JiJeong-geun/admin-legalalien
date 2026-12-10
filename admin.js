@@ -6,7 +6,7 @@ try{if(CFG.SUPABASE_URL&&CFG.SUPABASE_ANON_KEY&&window.supabase)sb=window.supaba
 function h(tag,p){var e=document.createElement(tag);if(p){for(var a in p){var v=p[a];if(v==null||v===false)continue;if(a==="class")e.className=v;else if(a==="text")e.textContent=v;else if(a.slice(0,2)==="on")e.addEventListener(a.slice(2),v);else e.setAttribute(a,v===true?"":v)}}
 for(var i=2;i<arguments.length;i++){var k=arguments[i];(Array.isArray(k)?k:[k]).forEach(function(c){if(c==null||c===false)return;e.append(c.nodeType?c:document.createTextNode(c))})}return e}
 
-var CAT={talk:"💬 자유수다",life:"🍜 맛집",visa:"🛂 비자·행정",work:"💼 취업·알바",market:"🛒 중고·나눔",ask:"💬 자유수다",meet:"💬 자유수다",other:"💬 자유수다",housing:"🍜 맛집",study:"🛂 비자·행정"};
+var CAT={talk:"💬 자유수다",life:"🍜 맛집",visa:"🛂 비자·행정",work:"💼 취업·채용",market:"🛒 중고·나눔",ask:"💬 자유수다",meet:"💬 자유수다",other:"💬 자유수다",housing:"🍜 맛집",study:"🛂 비자·행정"};
 var UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var SITE_URL="https://legalalien.kr/",ID_DOMAIN="admin.legalalien.kr",IDLE_MIN=30;
 var root=document.getElementById("root"),user=null,openReports=0,navEl=null,mainEl=null,rt=0,PAGE=25;
