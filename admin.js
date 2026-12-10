@@ -229,7 +229,7 @@ function vUser(alive,uid){
     }).catch(function(e){if(alive()){top.textContent="";top.append(fail(e))}})}
   function drawTabs(u){
     body.textContent="";var pane=h("div",{class:"stack"});
-    var defs=[["posts","작성한 글 ("+u.posts+")"],["comments","작성한 댓글 ("+u.comments+")"],["reports","보낸 신고·건의 ("+u.reports_sent+")"]];
+    var defs=[["posts","작성한 글 ("+u.posts+")"],["comments","작성한 댓글 ("+u.comments+")"],["reports","보낸 신고·건의 ("+u.reports_sent+")"],["nicks","닉네임 이력"]];
     var bar=h("div",{class:"tabs",role:"tablist"});
     function paint(){bar.textContent="";defs.forEach(function(d){bar.append(h("button",{type:"button",role:"tab","aria-selected":String(tab===d[0]),onclick:function(){tab=d[0];paint();fill()},text:d[1]}))})}
     function fill(){pane.textContent="";pane.append(skel(3));
@@ -242,6 +242,13 @@ function vUser(alive,uid){
           if(!alive())return;pane.textContent="";var T={};(pr.data||[]).forEach(function(p){T[p.id]=p.title});
           if(!r.data.length){pane.append(h("div",{class:"card empty",text:"작성한 댓글이 없어요."}));return}
           r.data.forEach(function(c){pane.append(commentItem(c,T[c.post_id]))})})});
+      else if(tab==="nicks")rpc("admin_nick_history",{uid:uid,lim:100}).then(function(rows){if(!alive())return;pane.textContent="";rows=rows||[];
+        var first=rows.length?rows[rows.length-1].old_nick:(u.nick||"");
+        pane.append(h("p",{class:"muted",style:"margin:0 0 8px",text:rows.length?"닉네임을 바꾼 기록이에요. 최신순으로 보여요.":"가입한 뒤 닉네임을 바꾼 적이 없어요."}));
+        var box=h("div",{class:"stack"});
+        rows.forEach(function(r){box.append(h("div",{class:"card",style:"padding:12px 14px"},h("div",{style:"font-weight:700;overflow-wrap:anywhere"},h("span",{class:"muted",text:r.old_nick}),h("span",{text:"  →  "}),h("span",{text:r.new_nick})),h("div",{class:"muted",style:"margin-top:4px",text:fmt(r.changed_at)+" · "+ago(r.changed_at)})))});
+        box.append(h("div",{class:"card",style:"padding:12px 14px"},h("div",{style:"font-weight:700;overflow-wrap:anywhere",text:first}),h("div",{class:"muted",style:"margin-top:4px",text:fmt(u.created_at)+" · 가입 당시 닉네임"})));
+        pane.append(box)}).catch(function(e){if(alive()){pane.textContent="";pane.append(fail(e))}});
       else rpc("admin_reports",{status:"all",target_uid:uid}).catch(function(){return rpc("admin_reports",{status:"all"})}).then(function(rows){if(!alive())return;pane.textContent="";rows=(rows||[]).filter(function(r){return r.user_id===uid});
         if(!rows.length){pane.append(h("div",{class:"card empty",text:"보낸 신고·건의가 없어요."}));return}rows.forEach(function(r){pane.append(reportItem(r,{hideUser:true}))})}).catch(function(e){if(alive()){pane.textContent="";pane.append(fail(e))}})}
     paint();body.append(bar,pane);fill()}
