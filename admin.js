@@ -45,7 +45,7 @@ function userLink(uid,label){return uid?h("button",{class:"lnk",type:"button",on
 /* ---------- routing ---------- */
 function go(r){location.hash="#"+r}
 function parse(){var raw=location.hash.replace(/^#/,""),q="",i=raw.indexOf("?");if(i>-1){q=raw.slice(i+1);raw=raw.slice(0,i)}var p=raw.split("/");return{name:p[0]||"dash",id:p[1]||"",q:q}}
-var TABS=[["dash","대시보드"],["users","사용자"],["reports","신고"],["posts","글 관리"]];
+var TABS=[["dash","대시보드"],["users","사용자"],["reports","신고·건의"],["posts","글 관리"]];
 function route(){
   if(!mainEl)return;rt++;var my=rt,r=parse(),alive=function(){return my===rt};
   var cur=r.name==="user"?"users":r.name;
@@ -93,7 +93,7 @@ function v2FA(key){
     rpc("admin_2fa_request").then(function(r){
       if(r.ok||r.reason==="wait"){info.textContent=(r.ok?"인증 코드를 ":"이미 인증 코드를 ")+r.masked+" 로 보냈어요. 10분 안에 입력해 주세요. 메일이 안 보이면 스팸함도 확인해 주세요.";cd(r.ok?60:(r.wait||60))}
       else if(r.reason==="limit"){info.textContent="";msg.textContent="코드 요청이 너무 많아요. 1시간 뒤에 다시 시도해 주세요.";cd(0);re.disabled=true}
-      else if(r.reason==="no_key"){info.textContent="";msg.textContent="메일 발송 설정(Resend 키)이 안 되어 있어요. README를 확인해 주세요.";re.disabled=false;re.textContent="다시 시도"}
+      else if(r.reason==="no_key"){info.textContent="";msg.textContent="메일 발송 설정(Brevo 키)이 안 되어 있어요. README를 확인해 주세요.";re.disabled=false;re.textContent="다시 시도"}
       else{info.textContent="";msg.textContent="코드를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.";re.disabled=false;re.textContent="다시 시도"}
     }).catch(function(){info.textContent="";msg.textContent="코드를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.";re.disabled=false;re.textContent="다시 시도"})}
   re.addEventListener("click",send);
@@ -128,11 +128,11 @@ function vDash(alive){
     var chart=h("div",{class:"chart",role:"img","aria-label":"최근 14일 가입자 수"},days.map(function(d,i){var n=Number(d.n);return h("div",{title:d.day+" · "+n+"명"},h("em",{text:n?String(n):""}),h("i",{style:"height:"+Math.round(n/max*84)+"px"}),h("small",{text:i%2===(days.length-1)%2?d.day.slice(5).replace("-","."):""}))}));
     mainEl.textContent="";
     mainEl.append(h("h1",{text:"대시보드"}),h("div",{class:"stack"},
-      h("div",{class:"cards"},stat("전체 사용자",s.users,{to:"users"}),stat("오늘 가입",s.users_today),stat("최근 7일 가입",s.users_7d),stat("미처리 신고",s.reports_open,{to:"reports",alert:true}),stat("전체 글",s.posts,{to:"posts"}),stat("전체 댓글",s.comments),stat("정지된 사용자",s.suspended)),
+      h("div",{class:"cards"},stat("전체 사용자",s.users,{to:"users"}),stat("오늘 가입",s.users_today),stat("최근 7일 가입",s.users_7d),stat("미처리 신고·건의",s.reports_open,{to:"reports",alert:true}),stat("전체 글",s.posts,{to:"posts"}),stat("전체 댓글",s.comments),stat("정지된 사용자",s.suspended)),
       h("div",{class:"card"},h("h2",{text:"최근 14일 가입자"}),chart),
       h("div",{class:"two"},
         h("div",{class:"card"},h("h2",{text:"최근 가입한 사용자"}),recent.length?h("div",{class:"stack"},recent.map(function(u){return h("div",{class:"who"},ava(u.nick||u.email,"sm"),h("div",{style:"min-width:0;flex:1"},userLink(u.user_id,u.nick||"(닉네임 없음)"),h("div",{class:"cell muted",text:u.email})),h("small",{class:"muted",text:ago(u.created_at)}))})):h("p",{class:"muted",text:"아직 없어요."})),
-        h("div",{class:"card"},h("div",{class:"toolbar",style:"margin:0 0 10px"},h("h2",{style:"margin:0",text:"미처리 신고"}),h("div",{class:"sp"}),h("button",{class:"btn sm",type:"button",onclick:function(){go("reports")},text:"모두 보기"})),reps.length?h("div",{class:"stack"},reps.slice(0,4).map(function(r){return h("div",{class:"item"},h("div",{class:"hd"},h("span",{class:"badge red",text:r.type||"기타"}),h("small",{class:"muted",text:ago(r.created_at)})),h("p",{class:"body clip",text:r.details}))})):h("p",{class:"muted",text:"처리할 신고가 없어요. 👍"})))))
+        h("div",{class:"card"},h("div",{class:"toolbar",style:"margin:0 0 10px"},h("h2",{style:"margin:0",text:"미처리 신고·건의"}),h("div",{class:"sp"}),h("button",{class:"btn sm",type:"button",onclick:function(){go("reports")},text:"모두 보기"})),reps.length?h("div",{class:"stack"},reps.slice(0,4).map(function(r){return h("div",{class:"item"},h("div",{class:"hd"},h("span",{class:"badge"+(/^\[건의\]/.test(r.type||"")?"":" red"),text:r.type||"기타"}),h("small",{class:"muted",text:ago(r.created_at)})),h("p",{class:"body clip",text:r.details}))})):h("p",{class:"muted",text:"처리할 신고가 없어요. 👍"})))))
   }).catch(function(e){if(alive()){mainEl.textContent="";mainEl.append(h("h1",{text:"대시보드"}),fail(e))}})}
 
 /* ---------- users ---------- */
@@ -188,7 +188,7 @@ function vUser(alive,uid){
     }).catch(function(e){if(alive()){top.textContent="";top.append(fail(e))}})}
   function drawTabs(u){
     body.textContent="";var pane=h("div",{class:"stack"});
-    var defs=[["posts","작성한 글 ("+u.posts+")"],["comments","작성한 댓글 ("+u.comments+")"],["reports","보낸 신고 ("+u.reports_sent+")"]];
+    var defs=[["posts","작성한 글 ("+u.posts+")"],["comments","작성한 댓글 ("+u.comments+")"],["reports","보낸 신고·건의 ("+u.reports_sent+")"]];
     var bar=h("div",{class:"tabs",role:"tablist"});
     function paint(){bar.textContent="";defs.forEach(function(d){bar.append(h("button",{type:"button",role:"tab","aria-selected":String(tab===d[0]),onclick:function(){tab=d[0];paint();fill()},text:d[1]}))})}
     function fill(){pane.textContent="";pane.append(skel(3));
@@ -202,7 +202,7 @@ function vUser(alive,uid){
           if(!r.data.length){pane.append(h("div",{class:"card empty",text:"작성한 댓글이 없어요."}));return}
           r.data.forEach(function(c){pane.append(commentItem(c,T[c.post_id]))})})});
       else rpc("admin_reports",{status:"all"}).then(function(rows){if(!alive())return;pane.textContent="";rows=(rows||[]).filter(function(r){return r.user_id===uid});
-        if(!rows.length){pane.append(h("div",{class:"card empty",text:"보낸 신고가 없어요."}));return}rows.forEach(function(r){pane.append(reportItem(r,{hideUser:true}))})}).catch(function(e){if(alive()){pane.textContent="";pane.append(fail(e))}})}
+        if(!rows.length){pane.append(h("div",{class:"card empty",text:"보낸 신고·건의가 없어요."}));return}rows.forEach(function(r){pane.append(reportItem(r,{hideUser:true}))})}).catch(function(e){if(alive()){pane.textContent="";pane.append(fail(e))}})}
     paint();body.append(bar,pane);fill()}
   load()}
 
@@ -238,21 +238,22 @@ function reportItem(r,o){
   function toggle(btn){btn.disabled=true;rpc("admin_resolve_report",{rid:r.id,done:!r.resolved_at}).then(function(){r.resolved_at=r.resolved_at?null:new Date().toISOString();openReports+=r.resolved_at?-1:1;if(openReports<0)openReports=0;badge();if(o.onchange)o.onchange(r);else{var n=reportItem(r,o);card.replaceWith(n)}}).catch(function(e){btn.disabled=false;toast(errText(e))})}
   var tb=h("button",{class:"btn sm "+(r.resolved_at?"":"pri"),type:"button",onclick:function(){toggle(tb)},text:r.resolved_at?"다시 열기":"처리 완료"});
   card=h("article",{class:"item"},
-    h("div",{class:"hd"},h("span",{class:"badge red",text:r.type||"기타"}),st,r.lang?h("span",{class:"badge gray",text:r.lang==="ko"?"한국어":r.lang==="en"?"English":r.lang}):null,h("span",{class:"sp"}),h("small",{class:"muted",text:fmt(r.created_at)+" · "+ago(r.created_at)})),
-    r.place?h("div",{class:"meta",style:"margin-top:8px"},h("span",{text:"장소/글: "+r.place})):null,
+    h("div",{class:"hd"},h("span",{class:"badge"+(/^\[건의\]/.test(r.type||"")?"":" red"),text:r.type||"기타"}),st,r.lang?h("span",{class:"badge gray",text:r.lang==="ko"?"한국어":r.lang==="en"?"English":r.lang}):null,h("span",{class:"sp"}),h("small",{class:"muted",text:fmt(r.created_at)+" · "+ago(r.created_at)})),
+    r.place?h("div",{class:"meta",style:"margin-top:8px"},h("span",{text:"관련 글/장소: "+r.place})):null,
     h("p",{class:"body",text:r.details}),
-    h("div",{class:"meta",style:"margin-top:8px"},o.hideUser?null:h("span",null,"신고자: ",r.user_id?userLink(r.user_id,(r.nick||"(닉네임 없음)")+(r.email?" · "+r.email:"")):h("span",{text:"알 수 없음"}))),
+    h("div",{class:"meta",style:"margin-top:8px"},o.hideUser?null:h("span",null,(/^\[건의\]/.test(r.type||"")?"보낸 사람: ":"신고자: "),r.user_id?userLink(r.user_id,(r.nick||"(닉네임 없음)")+(r.email?" · "+r.email:"")):h("span",{text:"알 수 없음"}))),
     h("div",{class:"act"},tb,r.place&&!o.hideUser?h("button",{class:"btn sm",type:"button",onclick:function(){go("posts?q="+encodeURIComponent(r.place.slice(0,40)))},text:"글 관리에서 찾기"}):null));
   return card}
-var rFilter="open";
+var rFilter="open",rKind="all";
 function vReports(alive){
-  var all=[],list=h("div",{class:"stack"}),bar=h("div",{class:"pills",role:"group","aria-label":"신고 필터"});
-  mainEl.append(h("h1",{text:"신고"}),h("div",{class:"toolbar"},bar),list);list.append(skel(3));
+  var all=[],list=h("div",{class:"stack"}),bar=h("div",{class:"pills",role:"group","aria-label":"처리 상태 필터"}),kbar=h("div",{class:"pills",role:"group","aria-label":"종류 필터"});
+  mainEl.append(h("h1",{text:"신고·건의"}),h("div",{class:"toolbar"},bar),h("div",{class:"toolbar",style:"margin-top:-4px"},kbar),list);list.append(skel(3));
   function paint(){
     var open=all.filter(function(r){return !r.resolved_at}).length,done=all.length-open;
     bar.textContent="";[["open","미처리 ("+open+")"],["done","처리됨 ("+done+")"],["all","전체 ("+all.length+")"]].forEach(function(f){bar.append(h("button",{class:"pill",type:"button","aria-pressed":String(rFilter===f[0]),onclick:function(){rFilter=f[0];paint()},text:f[1]}))});
-    var rows=all.filter(function(r){return rFilter==="all"||(rFilter==="open"?!r.resolved_at:!!r.resolved_at)});
-    list.textContent="";if(!rows.length){list.append(h("div",{class:"card empty",text:rFilter==="open"?"처리할 신고가 없어요. 👍":"신고가 없어요."}));return}
+    kbar.textContent="";[["all","전체 종류"],["report","신고"],["suggest","건의"]].forEach(function(f){kbar.append(h("button",{class:"pill",type:"button","aria-pressed":String(rKind===f[0]),onclick:function(){rKind=f[0];paint()},text:f[1]}))});
+    var rows=all.filter(function(r){var sg=/^\[건의\]/.test(r.type||"");return (rKind==="all"||(rKind==="suggest")===sg)&&(rFilter==="all"||(rFilter==="open"?!r.resolved_at:!!r.resolved_at))});
+    list.textContent="";if(!rows.length){list.append(h("div",{class:"card empty",text:rFilter==="open"?"처리할 신고·건의가 없어요. 👍":"신고·건의가 없어요."}));return}
     rows.forEach(function(r){list.append(reportItem(r,{onchange:paint}))})}
   rpc("admin_reports",{status:"all"}).then(function(rows){if(!alive())return;all=rows||[];openReports=all.filter(function(r){return !r.resolved_at}).length;badge();paint()}).catch(function(e){if(alive()){list.textContent="";list.append(fail(e))}})}
 
