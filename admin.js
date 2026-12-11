@@ -6,7 +6,7 @@ try{if(CFG.SUPABASE_URL&&CFG.SUPABASE_ANON_KEY&&window.supabase)sb=window.supaba
 function h(tag,p){var e=document.createElement(tag);if(p){for(var a in p){var v=p[a];if(v==null||v===false)continue;if(a==="class")e.className=v;else if(a==="text")e.textContent=v;else if(a.slice(0,2)==="on")e.addEventListener(a.slice(2),v);else e.setAttribute(a,v===true?"":v)}}
 for(var i=2;i<arguments.length;i++){var k=arguments[i];(Array.isArray(k)?k:[k]).forEach(function(c){if(c==null||c===false)return;e.append(c.nodeType?c:document.createTextNode(c))})}return e}
 
-var CAT={talk:"💬 자유수다",exchange:"🌏 언어교환",beauty:"👕💄 패션·뷰티",visa:"🛂 비자·행정",work:"💼 취업·채용",market:"🛒 중고·나눔",ask:"💬 자유수다",meet:"💬 자유수다",other:"💬 자유수다",housing:"💬 자유수다",life:"💬 자유수다",study:"🛂 비자·행정"};
+var CAT={talk:"💬 자유수다",exchange:"🌏 언어교환",beauty:"👕💄 패션·뷰티",run:"🏃🏋️ 러닝·운동",visa:"🛂 비자·행정",work:"💼 취업·채용",market:"🛒 중고·나눔",ask:"💬 자유수다",meet:"💬 자유수다",other:"💬 자유수다",housing:"💬 자유수다",life:"💬 자유수다",study:"🛂 비자·행정"};
 var UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var SITE_URL="https://legalalien.kr/",ID_DOMAIN="admin.legalalien.kr",IDLE_MIN=30;
 var root=document.getElementById("root"),user=null,openReports=0,openFlags=0,navEl=null,mainEl=null,rt=0,PAGE=25;
@@ -533,7 +533,7 @@ function vPopups(alive){
 
 /* ---------- notices (공지사항) ---------- */
 var NLANG={all:"모든 언어",ko:"한국어만",en:"English만"};
-var NBOARDS=[["home","🏠 홈 탭"],["beauty","👕💄 패션·뷰티"],["visa","🛂 비자·행정"],["exchange","🌏 언어교환"],["talk","💬 자유수다"],["work","💼 취업·채용"],["market","🛒 중고·나눔"]];
+var NBOARDS=[["home","🏠 홈 탭"],["beauty","👕💄 패션·뷰티"],["run","🏃🏋️ 러닝·운동"],["visa","🛂 비자·행정"],["exchange","🌏 언어교환"],["talk","💬 자유수다"],["work","💼 취업·채용"],["market","🛒 중고·나눔"]];
 function nBoardNames(b){return (b&&b.length?b:["home"]).map(function(k){var f=NBOARDS.filter(function(x){return x[0]===k})[0];return f?f[1].replace(/^\S+\s+/,""):k}).join(", ")}
 function noticeUrl(path){return sb.storage.from("notice-images").getPublicUrl(path).data.publicUrl}
 function nStatus(n){var t=Date.now();if(!n.published)return["비공개(임시저장)","gray"];if(new Date(n.publish_at)>t)return["예약됨",""];if(n.ends_at&&new Date(n.ends_at)<=t)return["게시 종료","gray"];return["공개 중","green"]}
