@@ -9,7 +9,7 @@ for(var i=2;i<arguments.length;i++){var k=arguments[i];(Array.isArray(k)?k:[k]).
 var CAT={talk:"💬 자유수다",exchange:"🌏 언어교환",beauty:"👕💄 패션·뷰티",visa:"🛂 비자·행정",work:"💼 취업·채용",market:"🛒 중고·나눔",ask:"💬 자유수다",meet:"💬 자유수다",other:"💬 자유수다",housing:"💬 자유수다",life:"💬 자유수다",study:"🛂 비자·행정"};
 var UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var SITE_URL="https://legalalien.kr/",ID_DOMAIN="admin.legalalien.kr",IDLE_MIN=30;
-var root=document.getElementById("root"),user=null,openReports=0,navEl=null,mainEl=null,rt=0,PAGE=25;
+var root=document.getElementById("root"),user=null,openReports=0,openFlags=0,navEl=null,mainEl=null,rt=0,PAGE=25;
 var COLORS=["#6c4cf0","#e8590c","#2b8a3e","#1c7ed6","#c2255c","#f08c00","#0c8599","#7048e8"];
 
 /* ---------- helpers ---------- */
@@ -19,7 +19,7 @@ var KST=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Seoul",year:"numeric",mo
 function fmt(d,short){if(!d)return "—";var o={};KST.formatToParts(new Date(d)).forEach(function(p){o[p.type]=p.value});return short?o.month+"."+o.day:o.year+"-"+o.month+"-"+o.day+" "+o.hour+":"+o.minute}
 function ago(d){if(!d)return "";var s=(Date.now()-new Date(d).getTime())/1000;if(s<60)return "방금 전";if(s<3600)return Math.floor(s/60)+"분 전";if(s<86400)return Math.floor(s/3600)+"시간 전";if(s<86400*30)return Math.floor(s/86400)+"일 전";return fmt(d,true)}
 function toast(m){var old=document.querySelector(".toast");if(old)old.remove();var t=h("div",{class:"toast",role:"status",text:m});document.body.append(t);setTimeout(function(){t.remove()},2600)}
-function errText(e){return e&&(e.code==="42501"||/not admin/.test(e.message||""))?"관리자 권한이 없어요.":"처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."}
+function errText(e){if(e&&(e.code==="PGRST202"||/Could not find the function/i.test(e.message||"")))return "먼저 content-review-setup.sql을 실행해 주세요. (README 참고)";return e&&(e.code==="42501"||/not admin/.test(e.message||""))?"관리자 권한이 없어요.":"처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."}
 function color(s){var n=0;String(s||"").split("").forEach(function(c){n=(n*31+c.charCodeAt(0))>>>0});return COLORS[n%COLORS.length]}
 function ava(nick,size,u){
   var a=h("span",{class:"av"+(size==="lg"?" lg":"")});
@@ -49,7 +49,7 @@ function userLink(uid,label){return uid?h("button",{class:"lnk",type:"button",on
 /* ---------- routing ---------- */
 function go(r){location.hash="#"+r}
 function parse(){var raw=location.hash.replace(/^#/,""),q="",i=raw.indexOf("?");if(i>-1){q=raw.slice(i+1);raw=raw.slice(0,i)}var p=raw.split("/");return{name:p[0]||"dash",id:p[1]||"",q:q}}
-var TABS=[["dash","대시보드"],["users","사용자"],["reports","신고·건의"],["posts","글 관리"],["notices","공지사항"],["popups","팝업"],["marketing","마케팅 수신"]];
+var TABS=[["dash","대시보드"],["users","사용자"],["reports","신고·건의"],["flags","콘텐츠 검토"],["posts","글 관리"],["notices","공지사항"],["popups","팝업"],["marketing","마케팅 수신"]];
 function route(){
   if(!mainEl)return;rt++;var my=rt,r=parse(),alive=function(){return my===rt};
   var cur=r.name==="user"?"users":r.name;
@@ -57,13 +57,15 @@ function route(){
   mainEl.textContent="";scrollTo(0,0);
   if(r.name==="users")vUsers(alive);
   else if(r.name==="reports")vReports(alive);
+  else if(r.name==="flags")vFlags(alive);
   else if(r.name==="posts")vPosts(alive,r.q);
   else if(r.name==="notices")vNotices(alive);
   else if(r.name==="popups")vPopups(alive);
   else if(r.name==="marketing")vMarketing(alive);
   else if(r.name==="user"&&UUID.test(r.id))vUser(alive,r.id);
   else vDash(alive)}
-function badge(){var b=navEl&&navEl.querySelector('[data-r="reports"] .n');if(!navEl)return;var btn=navEl.querySelector('[data-r="reports"]');if(b)b.remove();if(openReports>0)btn.append(h("span",{class:"n",text:openReports>99?"99+":String(openReports)}))}
+function badge(){if(!navEl)return;[["reports",openReports],["flags",openFlags]].forEach(function(x){var btn=navEl.querySelector('[data-r="'+x[0]+'"]');if(!btn)return;var b=btn.querySelector(".n");if(b)b.remove();if(x[1]>0)btn.append(h("span",{class:"n",text:x[1]>99?"99+":String(x[1])}))})}
+function loadFlagCount(){rpc("admin_flag_open_count").then(function(n){openFlags=Number(n)||0;badge()}).catch(function(){})}
 
 /* ---------- screens before login ---------- */
 function screen(card){root.textContent="";root.append(h("div",{class:"center"},card))}
@@ -126,19 +128,19 @@ function vApp(){
   navEl=h("nav",{class:"nav","aria-label":"관리자 메뉴"},TABS.map(function(t){return h("button",{type:"button","data-r":t[0],onclick:function(){go(t[0])}},t[1])}));
   mainEl=h("main",{class:"main"});
   root.append(h("header",{class:"top"},h("div",{class:"top-in"},brandEl(),h("div",{class:"sp"}),h("div",{class:"me"},h("span",{text:showId(user.email)}),h("a",{class:"btn sm",href:SITE_URL,rel:"noopener noreferrer",text:"사이트"}),h("button",{class:"btn sm",type:"button",onclick:function(){sb.auth.signOut()},text:"로그아웃"})))),h("div",{class:"shell"},navEl,mainEl));
-  badge();route()}
+  badge();loadFlagCount();route()}
 
 /* ---------- dashboard ---------- */
 function stat(label,val,o){o=o||{};var inner=[h("b",{text:String(val)}),h("span",{text:label})],c="stat"+(o.alert&&val>0?" alert":"");return o.to?h("button",{class:c,type:"button",onclick:function(){go(o.to)}},inner):h("div",{class:c},inner)}
 function vDash(alive){
   mainEl.append(h("h1",{text:"대시보드"}),skel(4));
-  Promise.all([rpc("admin_stats"),rpc("admin_signups",{days:14}),rpc("admin_users",{q:"",lim:5,off:0}),rpc("admin_reports",{status:"open"})]).then(function(a){
-    if(!alive())return;var s=a[0],days=a[1]||[],recent=a[2]||[],reps=a[3]||[];openReports=s.reports_open;badge();
+  Promise.all([rpc("admin_stats"),rpc("admin_signups",{days:14}),rpc("admin_users",{q:"",lim:5,off:0}),rpc("admin_reports",{status:"open"}),rpc("admin_flag_open_count").catch(function(){return null})]).then(function(a){
+    if(!alive())return;var s=a[0],days=a[1]||[],recent=a[2]||[],reps=a[3]||[];openReports=s.reports_open;if(a[4]!=null)openFlags=Number(a[4])||0;badge();
     var max=Math.max.apply(null,days.map(function(d){return Number(d.n)}).concat([1]));
     var chart=h("div",{class:"chart",role:"img","aria-label":"최근 14일 가입자 수"},days.map(function(d,i){var n=Number(d.n);return h("div",{title:d.day+" · "+n+"명"},h("em",{text:n?String(n):""}),h("i",{style:"height:"+Math.round(n/max*84)+"px"}),h("small",{text:i%2===(days.length-1)%2?d.day.slice(5).replace("-","."):""}))}));
     mainEl.textContent="";
     mainEl.append(h("h1",{text:"대시보드"}),h("div",{class:"stack"},
-      h("div",{class:"cards"},stat("전체 사용자",s.users,{to:"users"}),stat("오늘 가입",s.users_today),stat("최근 7일 가입",s.users_7d),stat("미처리 신고·건의",s.reports_open,{to:"reports",alert:true}),stat("전체 글",s.posts,{to:"posts"}),stat("전체 댓글",s.comments),stat("정지된 사용자",s.suspended)),
+      h("div",{class:"cards"},stat("전체 사용자",s.users,{to:"users"}),stat("오늘 가입",s.users_today),stat("최근 7일 가입",s.users_7d),stat("미처리 신고·건의",s.reports_open,{to:"reports",alert:true}),a[4]!=null?stat("검토 중인 글·댓글",openFlags,{to:"flags",alert:true}):null,stat("전체 글",s.posts,{to:"posts"}),stat("전체 댓글",s.comments),stat("정지된 사용자",s.suspended)),
       h("div",{class:"card"},h("h2",{text:"최근 14일 가입자"}),chart),
       h("div",{class:"two"},
         h("div",{class:"card"},h("h2",{text:"최근 가입한 사용자"}),recent.length?h("div",{class:"stack"},recent.map(function(u){return h("div",{class:"who"},ava(u.nick||u.email,"sm"),h("div",{style:"min-width:0;flex:1"},userLink(u.user_id,u.nick||"(닉네임 없음)"),h("div",{class:"cell muted",text:u.email})),h("small",{class:"muted",text:ago(u.created_at)}))})):h("p",{class:"muted",text:"아직 없어요."})),
@@ -255,6 +257,10 @@ function vUser(alive,uid){
     paint();body.append(bar,pane);fill()}
   load()}
 
+function flagBtn(kind,id){
+  var b=h("button",{class:"btn sm",type:"button",text:"검토 목록에 추가",onclick:function(){b.disabled=true;
+    rpc("admin_flag_manual",{k:kind,tid:id,memo:""}).then(function(){b.textContent="검토 목록에 추가됨";toast("콘텐츠 검토 탭에 추가했어요");loadFlagCount()}).catch(function(e){b.disabled=false;toast(errText(e))})}});
+  return b}
 function delPost(p,card){
   ask({title:"이 글을 삭제할까요?",msg:"「"+(p.title||p.body.slice(0,30))+"」 글과 사진이 지워지고 되돌릴 수 없어요.",ok:"삭제",danger:true}).then(function(a){
     if(!a.ok)return;
@@ -270,12 +276,12 @@ function postItem(p,o){
     h("div",{class:"meta"},o.hideAuthor?null:userLink(p.user_id,NICK[p.user_id]||p.nick||"(알 수 없음)"),h("span",{text:fmt(p.created_at)}),h("span",{text:ago(p.created_at)})),
     body,more,
     p.photos&&p.photos.length?h("div",{class:"photos"},p.photos.filter(function(x){return /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/.test(x)}).map(function(x){var u=sb.storage.from("post-photos").getPublicUrl(x).data.publicUrl;return h("a",{href:u,target:"_blank",rel:"noopener noreferrer"},h("img",{src:u,alt:"첨부 사진",loading:"lazy"}))})):null,
-    h("div",{class:"act"},h("button",{class:"btn sm danger",type:"button",onclick:function(){delPost(p,card)},text:"글 삭제"})));
+    h("div",{class:"act"},flagBtn("post",p.id),h("button",{class:"btn sm danger",type:"button",onclick:function(){delPost(p,card)},text:"글 삭제"})));
   return card}
 function commentItem(c,title){
   var card,body=h("p",{class:"body",text:c.deleted?"(삭제된 댓글)":c.body});
   card=h("article",{class:"item"},h("div",{class:"hd"},h("b",{text:title?"「"+title+"」에 단 "+(c.parent_id?"답글":"댓글"):"댓글"}),c.deleted?h("span",{class:"badge gray",text:"숨김"}):null),h("div",{class:"meta"},h("span",{text:fmt(c.created_at)}),h("span",{text:ago(c.created_at)})),body,
-    c.deleted?null:h("div",{class:"act"},h("button",{class:"btn sm danger",type:"button",text:"댓글 삭제",onclick:function(){
+    c.deleted?null:h("div",{class:"act"},flagBtn("comment",c.id),h("button",{class:"btn sm danger",type:"button",text:"댓글 삭제",onclick:function(){
       ask({title:"이 댓글을 삭제할까요?",msg:"댓글은 \"삭제된 댓글\"로 바뀌고 되돌릴 수 없어요.",ok:"삭제",danger:true}).then(function(a){if(!a.ok)return;
         sb.from("comments").update({deleted:true,body:""}).eq("id",c.id).select("id").then(function(r){if(r.error||!r.data||!r.data.length){toast("삭제하지 못했어요. 권한 설정(admin-setup.sql)을 확인해 주세요.");return}
           body.textContent="(삭제된 댓글)";card.querySelector(".act").remove();toast("댓글을 삭제했어요")})})}})));
@@ -305,6 +311,93 @@ function vReports(alive){
     list.textContent="";if(!rows.length){list.append(h("div",{class:"card empty",text:rFilter==="open"?"처리할 신고·건의가 없어요. 👍":"신고·건의가 없어요."}));return}
     rows.forEach(function(r){list.append(reportItem(r,{onchange:paint}))})}
   rpc("admin_reports",{status:"all"}).then(function(rows){if(!alive())return;all=rows||[];openReports=all.filter(function(r){return !r.resolved_at}).length;badge();paint()}).catch(function(e){if(alive()){list.textContent="";list.append(fail(e))}})}
+
+/* ---------- content review ---------- */
+var FREASON={sexual:"성적·음란",gambling:"도박",drugs:"마약",spam:"스팸·사기 의심",manual:"관리자 추가"},FMODE={loose:"넓게 찾기",plain:"그대로 포함",whole:"영어 단어"};
+var fFilter="review",fReason="all";
+function delFlagged(f,rerender){
+  var isPost=f.kind==="post";
+  ask({title:isPost?"이 글을 삭제할까요?":"이 댓글을 삭제할까요?",msg:"삭제해도 검토 기록과 내용 사본은 남아요. 되돌릴 수는 없어요.",ok:"삭제",danger:true}).then(function(a){
+    if(!a.ok)return;
+    var q=isPost?sb.from("posts").delete().eq("id",f.target_id).select("id"):sb.from("comments").update({deleted:true,body:""}).eq("id",f.target_id).select("id");
+    q.then(function(r){
+      if(r.error||!r.data||!r.data.length){toast("삭제하지 못했어요. 권한 설정(admin-setup.sql)을 확인해 주세요.");return}
+      if(isPost&&f.photos&&f.photos.length)sb.storage.from("post-photos").remove(f.photos);
+      f.target_exists=false;f.target_deleted_at=new Date().toISOString();rerender();toast("삭제했어요. 이제 '처리 완료'를 눌러 주세요")})})}
+function flagItem(f,o){
+  var done=!!f.resolved_at,card,body=h("p",{class:"body clip",text:f.body||"(내용 없음)"}),more=null,memo=null;
+  if((f.body||"").length>140||(f.body||"").indexOf("\n")>-1){more=h("button",{class:"lnk",type:"button","aria-expanded":"false",onclick:function(){var c=body.classList.toggle("clip");more.textContent=c?"펼치기":"접기";more.setAttribute("aria-expanded",String(!c))},text:"펼치기"})}
+  var who=f.user_id?userLink(f.user_id,(f.cur_nick||f.nick||"(닉네임 없음)")+(f.email?" · "+f.email:"")):h("span",{class:"muted",text:(f.nick||"탈퇴한 사용자")+" (탈퇴)"});
+  var photos=f.target_exists&&f.kind==="post"&&f.photos&&f.photos.length?h("div",{class:"photos"},f.photos.filter(function(x){return /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/.test(x)}).map(function(x){var u=sb.storage.from("post-photos").getPublicUrl(x).data.publicUrl;return h("a",{href:u,target:"_blank",rel:"noopener noreferrer"},h("img",{src:u,alt:"첨부 사진",loading:"lazy"}))})):null;
+  var acts=[];
+  if(!done){
+    memo=h("input",{class:"in",maxlength:"200",placeholder:"메모 (선택) 예: 광고라서 삭제함 / 문제 없어 유지","aria-label":"처리 메모",style:"flex:1 1 220px"});
+    if(f.target_exists)acts.push(h("button",{class:"btn sm danger",type:"button",onclick:function(){delFlagged(f,function(){o.onchange()})},text:f.kind==="post"?"글 삭제":"댓글 삭제"}));
+    var ok=h("button",{class:"btn sm pri",type:"button",text:"처리 완료",onclick:function(){ok.disabled=true;
+      var m=memo.value.trim();
+      rpc("admin_resolve_flag",{fid:f.id,memo:m}).then(function(){f.resolved_at=new Date().toISOString();f.outcome=f.target_exists?"kept":"deleted";f.note=m;f.resolved_by_email=user.email;openFlags=Math.max(0,openFlags-1);badge();o.onchange()}).catch(function(e){ok.disabled=false;toast(errText(e))})}});
+    acts.push(ok)}
+  else{
+    var re=h("button",{class:"btn sm",type:"button",text:"다시 열기",onclick:function(){re.disabled=true;
+      rpc("admin_reopen_flag",{fid:f.id}).then(function(){f.resolved_at=null;f.outcome=null;f.resolved_by_email=null;openFlags+=1;badge();o.onchange()}).catch(function(e){re.disabled=false;toast(errText(e))})}});
+    acts.push(re)}
+  if(f.user_id)acts.push(h("button",{class:"btn sm",type:"button",onclick:function(){go("user/"+f.user_id)},text:"작성자 보기"}));
+  card=h("article",{class:"item"},
+    h("div",{class:"hd"},h("span",{class:"badge gray",text:f.kind==="post"?"글":"댓글"}),(f.reasons||[]).map(function(r){return h("span",{class:"badge red",text:FREASON[r]||r})}),
+      done?h("span",{class:"badge green",text:"처리 완료 "+fmt(f.resolved_at,true)}):h("span",{class:"badge red",text:"검토 중"}),
+      done?h("span",{class:"badge gray",text:f.outcome==="deleted"?"삭제됨":"유지"}):(!f.target_exists?h("span",{class:"badge gray",text:"이미 삭제됨"}):null),
+      h("span",{class:"sp"}),h("small",{class:"muted",text:"감지 "+fmt(f.created_at)+" · "+ago(f.created_at)})),
+    f.kind==="post"?h("div",{class:"hd",style:"margin-top:6px"},h("b",{text:f.title||"(제목 없음)"})):null,
+    body,more,photos,
+    (f.matched&&f.matched.length)?h("div",{class:"meta",style:"margin-top:8px"},h("span",{text:"감지된 단어: "+f.matched.join(", ")})):null,
+    h("div",{class:"meta",style:"margin-top:6px"},h("span",null,"작성자: ",who),f.posted_at?h("span",{text:"작성 "+fmt(f.posted_at)}):null,f.author_flags>1?h("span",{class:"badge red",text:"이 사용자 검토 "+f.author_flags+"건"}):null,
+      (!f.target_exists&&f.target_deleted_at)?h("span",{text:"원문 삭제 "+fmt(f.target_deleted_at)}):null),
+    done&&(f.note||f.resolved_by_email)?h("div",{class:"meta",style:"margin-top:6px"},f.note?h("span",{text:"메모: "+f.note}):null,f.resolved_by_email?h("span",{text:"처리자: "+showId(f.resolved_by_email)}):null):null,
+    h("div",{class:"act"},memo,acts));
+  return card}
+function vFlags(alive){
+  var all=[],list=h("div",{class:"stack"}),bar=h("div",{class:"pills",role:"group","aria-label":"처리 상태 필터"}),rbar=h("div",{class:"pills",role:"group","aria-label":"사유 필터"});
+  var wbox=h("div");
+  mainEl.append(h("h1",{text:"콘텐츠 검토"}),
+    h("p",{class:"muted",style:"margin:-6px 0 12px;font-size:13px",text:"성적·도박·마약·스팸이 의심되는 단어가 들어간 글·댓글이 자동으로 여기에 모여요. 글은 자동으로 지워지지 않아요. 보고 삭제가 필요하면 삭제한 뒤, 필요 없으면 바로 '처리 완료'를 눌러 주세요. 지워도 기록은 남아요."}),
+    h("div",{class:"toolbar"},bar),h("div",{class:"toolbar",style:"margin-top:-4px"},rbar),list,wbox);list.append(skel(3));
+  function paint(){
+    var open=all.filter(function(r){return !r.resolved_at}).length,dn=all.length-open;openFlags=open;badge();
+    bar.textContent="";[["review","검토 중 ("+open+")"],["done","처리 완료 ("+dn+")"],["all","전체 ("+all.length+")"]].forEach(function(x){bar.append(h("button",{class:"pill",type:"button","aria-pressed":String(fFilter===x[0]),onclick:function(){fFilter=x[0];paint()},text:x[1]}))});
+    rbar.textContent="";[["all","모든 사유"],["sexual","성적·음란"],["gambling","도박"],["drugs","마약"],["spam","스팸·사기 의심"],["manual","관리자 추가"]].forEach(function(x){rbar.append(h("button",{class:"pill",type:"button","aria-pressed":String(fReason===x[0]),onclick:function(){fReason=x[0];paint()},text:x[1]}))});
+    var rows=all.filter(function(r){return (fFilter==="all"||(fFilter==="review"?!r.resolved_at:!!r.resolved_at))&&(fReason==="all"||(r.reasons||[]).indexOf(fReason)>-1)});
+    if(fFilter==="done")rows.sort(function(a,b){return new Date(b.resolved_at)-new Date(a.resolved_at)});
+    list.textContent="";if(!rows.length){list.append(h("div",{class:"card empty",text:fFilter==="review"?"검토할 글이 없어요. 👍":"기록이 없어요."}));return}
+    rows.forEach(function(r){list.append(flagItem(r,{onchange:paint}))})}
+  function load(){return rpc("admin_flags",{status:"all"}).then(function(rows){if(!alive())return;all=rows||[];paint()}).catch(function(e){if(alive()){list.textContent="";list.append(fail(e))}})}
+  load();wbox.append(wordsPanel(alive,load))}
+function wordsPanel(alive,reload){
+  var words=null,opened=false,card=h("div",{class:"card"}),inner=h("div",{style:"display:none"}),tg=h("button",{class:"btn sm",type:"button","aria-expanded":"false",text:"감시 단어 관리 ▾"});
+  var chips=h("div");
+  var wi=h("input",{class:"in",maxlength:"40",placeholder:"새 단어 (2자 이상)","aria-label":"새 감시 단어"});
+  var wr=h("select",{class:"in","aria-label":"사유"},["sexual","gambling","drugs","spam"].map(function(k){return h("option",{value:k,text:FREASON[k]})}));
+  var wm=h("select",{class:"in","aria-label":"찾는 방식"},[["loose","넓게 찾기 (띄어쓰기·기호 무시, 한국어 추천)"],["plain","그대로 포함"],["whole","영어 단어 단위 (sex가 Essex에 걸리지 않게)"]].map(function(x){return h("option",{value:x[0],text:x[1]})}));
+  var rd=h("select",{class:"in","aria-label":"검사 기간"},[[30,"최근 30일"],[90,"최근 90일"],[365,"최근 1년"]].map(function(x){return h("option",{value:String(x[0]),text:x[1]})}));
+  function paintW(){
+    chips.textContent="";
+    ["sexual","gambling","drugs","spam"].forEach(function(k){
+      var ws=(words||[]).filter(function(w){return w.reason===k});
+      chips.append(h("div",{class:"wgrp",text:FREASON[k]+" ("+ws.length+")"}),h("div",{class:"wchips"},ws.map(function(w){
+        var c=h("span",{class:"wchip"+(w.active?"":" off"),title:FMODE[w.mode]||w.mode},
+          h("button",{type:"button","aria-pressed":String(w.active),"aria-label":w.word+(w.active?" 끄기":" 켜기"),onclick:function(){rpc("admin_flag_word_toggle",{wid:w.id,on_:!w.active}).then(function(){w.active=!w.active;paintW()}).catch(function(e){toast(errText(e))})},text:w.word}),
+          h("button",{class:"x",type:"button","aria-label":w.word+" 삭제",onclick:function(){rpc("admin_flag_word_delete",{wid:w.id}).then(function(){words=words.filter(function(x){return x.id!==w.id});paintW()}).catch(function(e){toast(errText(e))})},text:"×"}));
+        return c})))})}
+  function loadW(){rpc("admin_flag_words").then(function(r){if(!alive())return;words=r||[];paintW()}).catch(function(e){chips.textContent="";chips.append(fail(e))})}
+  var addb=h("button",{class:"btn sm pri",type:"button",text:"추가",onclick:function(){var w=wi.value.trim();if(w.length<2){toast("단어는 2자 이상 입력해 주세요");return}
+    addb.disabled=true;rpc("admin_flag_word_save",{w:w,r:wr.value,m:wm.value}).then(function(){wi.value="";addb.disabled=false;toast("추가했어요. 지난 글에도 적용하려면 '다시 검사'를 눌러 주세요");loadW()}).catch(function(e){addb.disabled=false;toast(errText(e))})}});
+  var scan=h("button",{class:"btn sm",type:"button",text:"다시 검사",onclick:function(){scan.disabled=true;
+    rpc("admin_flag_rescan",{days:Number(rd.value)}).then(function(n){scan.disabled=false;toast(Number(n)?"새로 "+n+"건을 찾았어요":"새로 찾은 글이 없어요");if(Number(n))reload()}).catch(function(e){scan.disabled=false;toast(errText(e))})}});
+  tg.onclick=function(){opened=!opened;inner.style.display=opened?"block":"none";tg.setAttribute("aria-expanded",String(opened));tg.textContent="감시 단어 관리 "+(opened?"▴":"▾");if(opened&&!words)loadW()};
+  inner.append(h("p",{class:"muted",style:"font-size:13px;margin:10px 0",text:"단어를 누르면 켜고 끌 수 있고, ×를 누르면 지워져요. 한국어는 '넓게 찾기', 영어 짧은 단어는 '영어 단어 단위'를 추천해요."}),
+    h("div",{class:"wform"},wi,wr,wm,addb),
+    h("div",{class:"wform",style:"align-items:center"},h("span",{class:"muted",style:"font-size:13px",text:"지난 글·댓글도 지금 단어로 다시 검사:"}),rd,scan),chips);
+  card.append(h("div",{class:"toolbar",style:"margin:0"},h("h2",{style:"margin:0",text:"감시 단어"}),h("div",{class:"sp"}),tg),inner);
+  return card}
 
 /* ---------- posts ---------- */
 function vPosts(alive,q0){
