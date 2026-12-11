@@ -273,7 +273,7 @@ function postItem(p,o){
   if(p.body.length>140||p.body.indexOf("\n")>-1){more=h("button",{class:"lnk",type:"button","aria-expanded":"false",onclick:function(){var c=body.classList.toggle("clip");more.textContent=c?"펼치기":"접기";more.setAttribute("aria-expanded",String(!c))},text:"펼치기"})}
   card=h("article",{class:"item"},
     h("div",{class:"hd"},h("b",{text:p.title||"(제목 없음)"}),h("span",{class:"badge",text:CAT[p.cat]||CAT.talk})),
-    h("div",{class:"meta"},o.hideAuthor?null:userLink(p.user_id,NICK[p.user_id]||p.nick||"(알 수 없음)"),h("span",{text:fmt(p.created_at)}),h("span",{text:ago(p.created_at)})),
+    h("div",{class:"meta"},o.hideAuthor?null:userLink(p.user_id,NICK[p.user_id]||p.nick||"(알 수 없음)"),h("span",{text:fmt(p.created_at)}),h("span",{text:ago(p.created_at)}),p.edited_at?h("span",{text:"수정됨 "+fmt(p.edited_at,true)}):null),
     body,more,
     p.photos&&p.photos.length?h("div",{class:"photos"},p.photos.filter(function(x){return /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/.test(x)}).map(function(x){var u=sb.storage.from("post-photos").getPublicUrl(x).data.publicUrl;return h("a",{href:u,target:"_blank",rel:"noopener noreferrer"},h("img",{src:u,alt:"첨부 사진",loading:"lazy"}))})):null,
     h("div",{class:"act"},flagBtn("post",p.id),h("button",{class:"btn sm danger",type:"button",onclick:function(){delPost(p,card)},text:"글 삭제"})));
@@ -345,6 +345,7 @@ function flagItem(f,o){
   card=h("article",{class:"item"},
     h("div",{class:"hd"},h("span",{class:"badge gray",text:f.kind==="post"?"글":"댓글"}),(f.reasons||[]).map(function(r){return h("span",{class:"badge red",text:FREASON[r]||r})}),
       done?h("span",{class:"badge green",text:"처리 완료 "+fmt(f.resolved_at,true)}):h("span",{class:"badge red",text:"검토 중"}),
+      f.edited_at?h("span",{class:"badge gray",text:"작성자 수정 "+fmt(f.edited_at,true)}):null,
       done?h("span",{class:"badge gray",text:f.outcome==="deleted"?"삭제됨":"유지"}):(!f.target_exists?h("span",{class:"badge gray",text:"이미 삭제됨"}):null),
       h("span",{class:"sp"}),h("small",{class:"muted",text:"감지 "+fmt(f.created_at)+" · "+ago(f.created_at)})),
     f.kind==="post"?h("div",{class:"hd",style:"margin-top:6px"},h("b",{text:f.title||"(제목 없음)"})):null,
