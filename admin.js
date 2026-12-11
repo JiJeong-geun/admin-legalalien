@@ -533,9 +533,11 @@ function vPopups(alive){
 
 /* ---------- notices (공지사항) ---------- */
 var NLANG={all:"모든 언어",ko:"한국어만",en:"English만"};
+var NBOARDS=[["home","🏠 홈 탭"],["beauty","👕💄 패션·뷰티"],["visa","🛂 비자·행정"],["exchange","🌏 언어교환"],["talk","💬 자유수다"],["work","💼 취업·채용"],["market","🛒 중고·나눔"]];
+function nBoardNames(b){return (b&&b.length?b:["home"]).map(function(k){var f=NBOARDS.filter(function(x){return x[0]===k})[0];return f?f[1].replace(/^\S+\s+/,""):k}).join(", ")}
 function noticeUrl(path){return sb.storage.from("notice-images").getPublicUrl(path).data.publicUrl}
 function nStatus(n){var t=Date.now();if(!n.published)return["비공개(임시저장)","gray"];if(new Date(n.publish_at)>t)return["예약됨",""];if(n.ends_at&&new Date(n.ends_at)<=t)return["게시 종료","gray"];return["공개 중","green"]}
-function nPayload(n,o){var x={id:n.id,title:n.title,body:n.body,photos:n.photos||[],pinned:n.pinned,published:n.published,lang:n.lang,publish_at:n.publish_at||"",ends_at:n.ends_at||""};for(var k in o)x[k]=o[k];return x}
+function nPayload(n,o){var x={id:n.id,title:n.title,body:n.body,photos:n.photos||[],pinned:n.pinned,published:n.published,lang:n.lang,boards:n.boards&&n.boards.length?n.boards:["home"],publish_at:n.publish_at||"",ends_at:n.ends_at||""};for(var k in o)x[k]=o[k];return x}
 function nLink(text){var f=document.createDocumentFragment(),re=/https?:\/\/[^\s<>"'`]+/gi,i=0,m;text=String(text||"");
   while((m=re.exec(text))){var u=m[0].replace(/[.,;:!?)\]}>]+$/,""),at=m.index;if(at>i)f.append(text.slice(i,at));
     if(u.length>=8){f.append(h("a",{href:u,target:"_blank",rel:"noopener noreferrer nofollow ugc",text:u,style:"color:var(--brand);text-decoration:underline"}));i=at+u.length;re.lastIndex=i}else{f.append(m[0]);i=at+m[0].length}}
@@ -553,7 +555,7 @@ function noticePreview(n,srcs){
     h("div",{class:"acts"},h("button",{class:"btn",type:"button",onclick:done,text:"닫기"}))));
   document.addEventListener("keydown",esc,true);document.body.append(mask)}
 function noticeEditor(n,onsaved){
-  var isNew=!n,cur=n||{title:"",body:"",photos:[],pinned:false,published:true,lang:"all",publish_at:null,ends_at:null};
+  var isNew=!n,cur=n||{title:"",body:"",photos:[],pinned:false,published:true,lang:"all",boards:["home"],publish_at:null,ends_at:null};
   var items=(cur.photos||[]).map(function(p){return{path:p,url:noticeUrl(p)}}),prev=document.activeElement;
   function done(){items.forEach(function(i){if(i.blob)URL.revokeObjectURL(i.url)});mask.remove();document.removeEventListener("keydown",esc);prev&&prev.focus&&prev.focus()}
   function esc(e){if(e.key==="Escape")done()}
@@ -570,6 +572,10 @@ function noticeEditor(n,onsaved){
   file.onchange=function(){var fs=Array.prototype.slice.call(file.files).slice(0,5-items.length);file.value="";if(!fs.length)return;info.textContent="이미지 처리 중…";
     fs.reduce(function(p,f){return p.then(function(){return prepImage(f).then(function(r){items.push({blob:r.blob,ext:r.ext,type:r.type,url:URL.createObjectURL(r.blob)});drawThumbs()},function(e){info.textContent=popImgErr(e)})})},Promise.resolve()).then(function(){if(/처리 중/.test(info.textContent))info.textContent="사진을 최대 5장까지 올릴 수 있어요. 큰 이미지는 자동으로 줄여서 올려요."})};
   var lang=h("select",{class:"in","aria-label":"표시 언어"},Object.keys(NLANG).map(function(k){return h("option",{value:k,text:NLANG[k],selected:cur.lang===k})}));
+  var curB=cur.boards&&cur.boards.length?cur.boards:["home"];
+  var bxs=NBOARDS.map(function(b){return h("label",{class:"chk"},h("input",{type:"checkbox",value:b[0],checked:curB.indexOf(b[0])>-1}),h("span",{text:b[1]}))});
+  var boxWrap=h("div",{class:"stack",style:"gap:6px"},bxs);
+  function readBoards(){return bxs.filter(function(l){return l.firstChild.checked}).map(function(l){return l.firstChild.value})}
   var st=h("input",{class:"in",type:"datetime-local","aria-label":"게시 시작",value:localInput(cur.publish_at)}),en=h("input",{class:"in",type:"datetime-local","aria-label":"게시 종료",value:localInput(cur.ends_at)});
   var pin=h("label",{class:"chk"},h("input",{type:"checkbox",checked:cur.pinned}),h("span",{text:"📌 상단에 고정하기"}));
   var pub=h("label",{class:"chk"},h("input",{type:"checkbox",checked:cur.published}),h("span",{text:"공개하기 (끄면 비공개 임시저장)"}));
@@ -578,12 +584,13 @@ function noticeEditor(n,onsaved){
   function fld(l,x,hint){return h("label",{class:"fld"},h("span",{text:l}),x,hint?h("small",{class:"muted",text:hint}):null)}
   function readDates(){var a=st.value?new Date(st.value):null,b=en.value?new Date(en.value):null;return{a:a,b:b}}
   save.onclick=function(){err.textContent="";var t=title.value.trim();if(!t){err.textContent="제목을 입력해 주세요.";title.focus();return}
+    var bds=readBoards();if(!bds.length){err.textContent="공지를 보여 줄 위치를 하나 이상 골라 주세요.";return}
     var d=readDates();if(d.a&&d.b&&d.b<=d.a){err.textContent="종료 시간은 시작 시간보다 뒤여야 해요.";return}
     if(!d.a&&d.b&&d.b<=new Date()){err.textContent="종료 시간이 이미 지났어요.";return}
     save.disabled=true;save.textContent="저장 중…";var uploaded=[];
     items.reduce(function(p,it){return p.then(function(paths){if(!it.blob)return paths.concat([it.path]);var path=(crypto.randomUUID?crypto.randomUUID():UUIDv4())+"."+it.ext;
       return sb.storage.from("notice-images").upload(path,it.blob,{contentType:it.type,cacheControl:"31536000"}).then(function(r){if(r.error)throw r.error;uploaded.push(path);return paths.concat([path])})})},Promise.resolve([])).then(function(paths){
-      var body_=nPayload(cur,{title:t,body:body.value.trim(),photos:paths,pinned:pin.firstChild.checked,published:pub.firstChild.checked,lang:lang.value,publish_at:d.a?d.a.toISOString():"",ends_at:d.b?d.b.toISOString():""});
+      var body_=nPayload(cur,{title:t,body:body.value.trim(),photos:paths,pinned:pin.firstChild.checked,published:pub.firstChild.checked,lang:lang.value,boards:bds,publish_at:d.a?d.a.toISOString():"",ends_at:d.b?d.b.toISOString():""});
       if(isNew)delete body_.id;return rpc("admin_notice_save",{p:body_})}).then(function(r){
       if(r&&r.removed&&r.removed.length)sb.storage.from("notice-images").remove(r.removed);toast(isNew?"공지를 등록했어요":"저장했어요");done();onsaved()}).catch(function(e){
       if(uploaded.length)sb.storage.from("notice-images").remove(uploaded);save.disabled=false;save.textContent=isNew?"등록":"저장";err.textContent=/size|too large|exceed/i.test((e&&e.message)||"")?"이미지 용량이 너무 커요.":errText(e)})};
@@ -592,25 +599,27 @@ function noticeEditor(n,onsaved){
     fld("제목",title),fld("내용",h("div",{class:"stack",style:"gap:4px"},body,cnt)),
     h("div",{class:"fld"},h("span",{text:"이미지"}),h("div",{class:"stack",style:"gap:8px"},file,thumbs,info)),
     fld("표시 언어",lang,"한국어 화면에만, 또는 English 화면에만 보여 줄 수 있어요."),
+    fld("표시 위치",boxWrap,"홈 탭과 각 게시판(커뮤니티의 카테고리) 중 보여 줄 곳을 모두 고르세요. 여러 곳도 돼요."),
     h("div",{class:"two"},fld("게시 시작 (선택)",st,"미래 시간이면 예약 게시예요. 비우면 지금 바로예요."),fld("게시 종료 (선택)",en,"비우면 계속 보여요.")),
     h("small",{class:"muted",style:"margin-top:-6px",text:"시간은 지금 쓰는 기기의 시간 기준이에요."}),
     pin,pub,err,h("div",{class:"acts"},pvBtn,h("button",{class:"btn",type:"button",onclick:done,text:"취소"}),save)));
   document.addEventListener("keydown",esc);document.body.append(mask);title.focus()}
 function vNotices(alive){
-  var all=[],flt="all",list=h("div",{class:"stack"});
+  var all=[],flt="all",fb="all",list=h("div",{class:"stack"});
+  var bsel=h("select",{class:"in",style:"width:auto","aria-label":"위치 필터",onchange:function(){fb=bsel.value;paint()}},[["all","모든 위치"]].concat(NBOARDS).map(function(o){return h("option",{value:o[0],text:o[1]})}));
   var sel=h("select",{class:"in",style:"width:auto","aria-label":"상태 필터",onchange:function(){flt=sel.value;paint()}},[["all","전체"],["live","공개 중"],["sched","예약됨"],["draft","비공개"],["ended","게시 종료"]].map(function(o){return h("option",{value:o[0],text:o[1]})}));
-  mainEl.append(h("h1",{text:"공지사항 관리"}),h("div",{class:"toolbar"},h("button",{class:"btn pri",type:"button",text:"＋ 공지 작성",onclick:function(){noticeEditor(null,load)}}),sel,h("span",{class:"cnt muted",text:"회원 사이트 홈 탭의 인기글 위에 제목만 보기로 나와요. 고정한 공지는 맨 위에 보여요."})),list);list.append(skel(2));
+  mainEl.append(h("h1",{text:"공지사항 관리"}),h("div",{class:"toolbar"},h("button",{class:"btn pri",type:"button",text:"＋ 공지 작성",onclick:function(){noticeEditor(null,load)}}),sel,bsel,h("span",{class:"cnt muted",text:"홈 탭과, 고른 게시판(커뮤니티 카테고리) 맨 위에 제목만 보기로 나와요. 고정한 공지는 맨 위에 보여요."})),list);list.append(skel(2));
   function load(){rpc("admin_notices").then(function(rows){if(!alive())return;all=rows||[];paint()}).catch(function(e){if(alive()){list.textContent="";list.append(fail(e))}})}
   function key(n){var s=nStatus(n)[0];return s==="공개 중"?"live":s==="예약됨"?"sched":s==="게시 종료"?"ended":"draft"}
   function act(n,o,msg){rpc("admin_notice_save",{p:nPayload(n,o)}).then(function(){toast(msg);load()}).catch(function(e){toast(errText(e))})}
-  function paint(){list.textContent="";var rows=all.filter(function(n){return flt==="all"||key(n)===flt});
+  function paint(){list.textContent="";var rows=all.filter(function(n){return (flt==="all"||key(n)===flt)&&(fb==="all"||(n.boards&&n.boards.length?n.boards:["home"]).indexOf(fb)>-1)});
     if(!all.length){list.append(h("div",{class:"card empty",text:"등록한 공지가 없어요. 위의 “공지 작성”으로 만들어 보세요."}));return}
     if(!rows.length){list.append(h("div",{class:"card empty",text:"이 조건에 맞는 공지가 없어요."}));return}
     rows.forEach(function(n){var s=nStatus(n),ph=(n.photos||[]).length;
       var th=ph?h("img",{class:"pthumb",src:noticeUrl(n.photos[0]),alt:"",loading:"lazy"}):h("div",{class:"pthumb ntph","aria-hidden":"true",text:"📢"});
       list.append(h("div",{class:"item pop nt"},th,h("div",{class:"pbody"},
         h("div",{class:"hd"},h("b",{text:(n.pinned?"📌 ":"")+n.title}),h("span",{class:"badge "+s[1],text:s[0]})),
-        h("div",{class:"meta"},h("span",{text:NLANG[n.lang]||n.lang}),h("span",{text:"이미지 "+ph+"장"}),h("span",{text:"조회 "+n.views+"회"})),
+        h("div",{class:"meta"},h("span",{text:"표시: "+nBoardNames(n.boards)}),h("span",{text:NLANG[n.lang]||n.lang}),h("span",{text:"이미지 "+ph+"장"}),h("span",{text:"조회 "+n.views+"회"})),
         h("div",{class:"meta"},h("span",{text:"게시: "+fmt(n.publish_at)}),h("span",{text:"종료: "+(n.ends_at?fmt(n.ends_at):"계속")})),
         n.body?h("div",{class:"meta"},h("span",{style:"overflow-wrap:anywhere",text:n.body.replace(/\s+/g," ").slice(0,80)+(n.body.length>80?"…":"")})):null,
         h("div",{class:"act"},
