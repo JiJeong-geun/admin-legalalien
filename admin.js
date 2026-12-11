@@ -103,7 +103,7 @@ function v2FA(key){
     rpc("admin_2fa_request").then(function(r){
       if(r.ok||r.reason==="wait"){info.textContent=(r.ok?"인증 코드를 ":"이미 인증 코드를 ")+r.masked+" 로 보냈어요. 10분 안에 입력해 주세요. 메일이 안 보이면 스팸함도 확인해 주세요.";cd(r.ok?60:(r.wait||60))}
       else if(r.reason==="limit"){info.textContent="";msg.textContent="코드 요청이 너무 많아요. 1시간 뒤에 다시 시도해 주세요.";cd(0);re.disabled=true}
-      else if(r.reason==="no_key"){info.textContent="";msg.textContent="메일 발송 설정(Brevo 키)이 안 되어 있어요. README를 확인해 주세요.";re.disabled=false;re.textContent="다시 시도"}
+      else if(r.reason==="no_key"){info.textContent="";msg.textContent="메일 발송 설정(Resend 키)이 안 되어 있어요. README를 확인해 주세요.";re.disabled=false;re.textContent="다시 시도"}
       else{info.textContent="";msg.textContent="코드를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.";re.disabled=false;re.textContent="다시 시도"}
     }).catch(function(){info.textContent="";msg.textContent="코드를 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.";re.disabled=false;re.textContent="다시 시도"})}
   re.addEventListener("click",send);
